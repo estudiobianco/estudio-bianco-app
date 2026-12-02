@@ -11173,6 +11173,11 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
 .in-bar{height:6px;background:#ECEAE4;border-radius:99px;overflow:hidden;}
 .in-bar div{height:100%;border-radius:99px;}
 .in-herr{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px;}
+/* 02-12-2026: tarjetas verticales tipo Instagram (4:5) y botón Nuevo proyecto junto a los filtros */
+.in-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))!important;gap:20px!important;}
+.in-ph{height:auto!important;aspect-ratio:4/5;}
+.in-nuevo{background:#5C6B4E!important;border-color:#5C6B4E!important;color:#fff!important;}
+@media (max-width:700px){.in-grid{grid-template-columns:repeat(2,1fr)!important;gap:10px!important;}}
 .in-herr button{background:none;border:1px solid #D9D5CA;border-radius:10px;padding:8px 14px;font-size:12.5px;color:#6E716B;}
 /* Franja corta (21-11): los tres recuadros bajos, con scroll adentro; los proyectos se ven al entrar */
 #hsec-hoy{padding-top:18px!important;}
@@ -11253,13 +11258,13 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
   /* ── HOY ── */
   var D=null, abiertoMas=false, abiertoPlata=false;
   function cargarHoy(){
-    var h=hoy(), fin=sumar(h,7), mes=h.slice(0,8)+'01', adm=esAdm();
+    // 02-12-2026: el inicio es solo "Mis proyectos": ya no se cargan tareas, agenda, honorarios ni pagos (más liviano)
     return Promise.all([
-      adm?q('estado_proyectos?select=*&order=orden'):Promise.resolve([]),
-      adm?q('pendientes?select=*&hecho=eq.false&order=vence.nullslast,id'):Promise.resolve([]),
-      q('logs?select=id,project_id,date,title,status,extra,category&category=eq.gcal&date=gte.'+h+'&date=lte.'+sumar(h,45)+'&order=date,id'),
-      adm?q('items?select=id,project_id,item,unit,qty,pay_status,vence,p1amt,p2amt,p3amt,p4amt&cat=eq.Honorarios'):Promise.resolve([]),
-      adm?q('pagos?select=project_id,date,amount,note&date=gte.'+mes+'&order=date.desc'):Promise.resolve([]),
+      Promise.resolve([]),
+      Promise.resolve([]),
+      Promise.resolve([]),
+      Promise.resolve([]),
+      Promise.resolve([]),
       q('projects?select=id,portada'),
       q('logs?select=project_id,extra&category=eq.render&order=id.desc&limit=400')
     ]).then(function(x){
@@ -11307,9 +11312,11 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
     var h=hoy(), adm=esAdm(), nombre='';try{var s=window.EB_SESION&&window.EB_SESION();nombre=s&&s.nombre?String(s.nombre).split(' ')[0]:'';}catch(e){}
     var hr=+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',hour12:false,timeZone:'America/Santiago'}).slice(0,2);
     var saludo=hr<12?'¡Buen día':(hr<20?'¡Buenas tardes':'¡Buenas noches');
-    var html='<div class="in"><div class="in-saludo"><div><h1>'+saludo+(nombre?', '+e2(nombre):'')+'!</h1><p>'+e2(fLargo(h))+'</p></div><div class="in-btns">'+(adm?'<button onclick="ebHoy.nueva()">＋ Tarea rápida</button>':'')+'<button class="prim" onclick="openNewProj()">＋ Nuevo proyecto</button></div></div>';
+    // 02-12-2026: sin saludo, Hoy, Agenda ni En curso: directo a los proyectos
+    var html='<div class="in">';
     if(!D){box.innerHTML=html+'<p class="in-mut">Cargando…</p></div>';return;}
-    var ev=eventos(h,sumar(h,6)), T=adm?tareas():[];
+    var ev=[], T=[];
+    if(false){
     html+='<div class="in-fila'+(adm?'':' dos')+'">';
     // Hoy: tareas (solo la administradora)
     if(adm){
@@ -11330,12 +11337,13 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
       +(adm?'<div class="in-k" onclick="ebHoy.todas(true)"><em>✓</em>Tareas pendientes<b>'+T.length+'</b><u>›</u></div>':'')
       +'<div class="in-k"><em>◷</em>Reuniones esta semana<b>'+ev.filter(function(e){return e.src==='gcal';}).length+'</b><u></u></div></div>';
     html+='</div>';
+    } // fin del bloque Hoy/Agenda/En curso (desactivado el 02-12-2026)
     // Mis proyectos
     var todos=proys().filter(function(p){return p.id!=='tienda-tazas';}), fin=todos.filter(function(p){return p.status==='Finalizado';});
     var lista=filtroP==='activos'?activos():(filtroP==='finalizados'?fin:todos);
     if(busca){var b=busca.toLowerCase();lista=lista.filter(function(p){return (String(p.name||'')+' '+String(p.client||'')+' '+String(p.addr||'')).toLowerCase().indexOf(b)>=0;});}
     html+='<div class="in-mp"><h2>Mis proyectos</h2><div class="in-pills"><input class="in-busca" placeholder="Buscar proyecto o cliente" value="'+e2(busca)+'" oninput="ebHoy.buscar(this.value)">'
-      +[['activos','Activos',activos().length],['finalizados','Finalizados',fin.length],['todos','Todos',todos.length]].map(function(f){return '<button class="'+(filtroP===f[0]?'on':'')+'" onclick="ebHoy.filtro(\''+f[0]+'\')">'+f[1]+' ('+f[2]+')</button>';}).join('')+'</div></div>';
+      +[['activos','Activos',activos().length],['finalizados','Finalizados',fin.length],['todos','Todos',todos.length]].map(function(f){return '<button class="'+(filtroP===f[0]?'on':'')+'" onclick="ebHoy.filtro(\''+f[0]+'\')">'+f[1]+' ('+f[2]+')</button>';}).join('')+'<button class="in-nuevo" onclick="openNewProj()">＋ Nuevo proyecto</button></div></div>';
     html+='<div class="in-grid">'+(lista.length?lista.map(tarjeta).join(''):'<p class="in-mut">No hay proyectos'+(busca?' que coincidan con "'+e2(busca)+'"':'')+'.</p>')+'</div>';
     html+='<div class="in-herr"><button onclick="abrirBotonTiendas()">🔖 Botón para tiendas</button>'+(adm?'<button onclick="descargarTodo()">⬇ Descargar respaldo de todos los proyectos</button>':'')+'</div>';
     box.innerHTML=html+'</div>';
@@ -11389,7 +11397,8 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
     box.innerHTML=html+'</div>';
   }
   window.ebHoy={
-    abrir:function(pid){try{openProject(pid);}catch(e){return;}var ir=function(){try{if(currentProjId===pid)go('proyecto');}catch(e){}};setTimeout(ir,40);setTimeout(function(){var pg=document.getElementById('page-proyecto');if(pg&&!pg.classList.contains('active'))ir();},500);},
+    // 02-12-2026: al abrir un proyecto se va directo al Listado general (con la portada a todo el ancho)
+    abrir:function(pid){try{openProject(pid);}catch(e){return;}var ir=function(){try{if(currentProjId===pid)go('compras');}catch(e){}};setTimeout(ir,40);setTimeout(function(){var pg=document.getElementById('page-compras');if(pg&&!pg.classList.contains('active'))ir();},500);},
     mas:function(b){abiertoMas=!abiertoMas;b.setAttribute('aria-expanded',abiertoMas);var g=b.nextElementSibling;if(g)g.style.display=abiertoMas?'':'none';},
     plata:function(b){abiertoPlata=!abiertoPlata;b.setAttribute('aria-expanded',abiertoPlata);var d=b.parentNode.nextElementSibling;if(d)d.style.display=abiertoPlata?'':'none';},
     hecha:function(id,btn){
@@ -11771,6 +11780,92 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
     nb.parentNode.insertBefore(b,nb.nextSibling);
   }
   montar(); setTimeout(montar,1500);
+})();
+</script>
+
+<style>
+/* ══ MENÚ ORDENADO, PAGOS AGRUPADOS Y PORTADA DEL LISTADO (02-12-2026) ══ */
+/* Fuera del menú (siguen existiendo por dentro para no romper nada) */
+#nav-proyecto,#nsl-inicio,#nav-pendientes,#nav-cotizaciones,#nav-gestion,#nav-planpagos,#nav-pagosprov,#nav-ingresos,#nav-honorarios,nav .nm .nsl:not(.eb-nsl){display:none!important;}
+/* El listado va directo: sin la barra de "Datos" ni la de "Última revisión" */
+#page-compras #backupBar,#page-compras .rev-bar,#page-compras>.ph{display:none!important;}
+#lgPortada{margin:-28px -36px 20px;height:clamp(190px,24vw,330px);position:relative;background:#5C6B4E center/cover no-repeat;}
+#lgPortada .velo{position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 35%,rgba(0,0,0,.6));}
+#lgPortada .tx{position:absolute;left:36px;right:36px;bottom:22px;color:#fff;}
+#lgPortada h1{font:500 clamp(24px,3vw,36px)/1.15 'Poppins',sans-serif;margin:0;text-shadow:0 1px 10px rgba(0,0,0,.4);}
+#lgPortada p{font-size:14px;opacity:.92;margin:4px 0 0;text-shadow:0 1px 8px rgba(0,0,0,.4);}
+@media (max-width:900px){#lgPortada{margin:-16px -14px 16px;}#lgPortada .tx{left:16px;right:16px;}}
+/* Pagos: una sola entrada con pestañas arriba */
+.pgs-tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;padding-bottom:12px;border-bottom:1px solid var(--bd);}
+.pgs-tabs button{border:1px solid var(--bd2);background:var(--surface);border-radius:99px;padding:7px 16px;font-size:13px;cursor:pointer;color:var(--tx2);font-family:inherit;}
+.pgs-tabs button.on{background:#5C6B4E;border-color:#5C6B4E;color:#fff;}
+</style>
+<script>
+// ══════════════════════════════════════════════════
+// MENÚ ORDENADO (02-12-2026, pedido de Ankel):
+//  Proyecto: Listado general · Láminas, renders y cotizaciones · Seguimiento · Proveedores · Pagos (solo Ankel)
+//  Clientes: CRM · Herramientas: Botón para tiendas
+//  Pagos agrupa 4 páginas (Plan de pagos, Pagos a proveedores, Ingresos, Honorarios) con pestañas arriba.
+//  Se esconden: Proyecto (inicio), Cotizaciones (vieja), Gestión (vista anterior). Las páginas siguen existiendo.
+//  El Listado general muestra arriba la portada del proyecto a todo el ancho.
+// ══════════════════════════════════════════════════
+(function(){
+  var PAGOS=[['planpagos','Plan de pagos'],['pagosprov','Pagos a proveedores'],['ingresos','Ingresos'],['honorarios','Honorarios']];
+  var ultimoPago='planpagos', fotoCache={};
+  function esAdm(){try{return appMode==='admin';}catch(e){return false;}}
+  function e(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  function nsl(id,txt){var x=document.getElementById(id);if(!x){x=document.createElement('div');x.className='nsl eb-nsl';x.id=id;x.textContent=txt;}return x;}
+  function ordenar(){
+    var nm=document.querySelector('nav .nm'); if(!nm)return;
+    var ni=document.getElementById('nav-proyecto'); if(ni&&ni.previousElementSibling&&ni.previousElementSibling.className==='nsl'&&ni.previousElementSibling.textContent==='Inicio')ni.previousElementSibling.id='nsl-inicio';
+    var lam=document.getElementById('nav-laminas'); if(lam&&lam.textContent.indexOf('renders')<0)lam.innerHTML='<span class="ic">🖼</span>Láminas, renders y cotizaciones';
+    var pg=document.getElementById('nav-pagosgrupo');
+    if(!pg){pg=document.createElement('div');pg.className='ni';pg.id='nav-pagosgrupo';pg.innerHTML='<span class="ic">💳</span>Pagos';pg.onclick=function(){irPagos(ultimoPago);};}
+    pg.style.display=esAdm()?'':'none';
+    var orden=[nsl('nsl-proy','Proyecto'),'nav-compras','nav-laminas','nav-seguimiento','nav-proveedores',pg,nsl('nsl-cli','Clientes'),'nav-crm',nsl('nsl-herr','Herramientas'),'nav-boton'];
+    orden.forEach(function(x){var el=typeof x==='string'?document.getElementById(x):x;if(el)nm.appendChild(el);});
+  }
+  function irPagos(id){if(!esAdm())return;ultimoPago=id;try{go(id);}catch(x){}}
+  function tabsPagos(id){
+    var page=document.getElementById('page-'+id); if(!page)return;
+    var t=page.querySelector(':scope > .pgs-tabs');
+    if(!t){t=document.createElement('div');t.className='pgs-tabs';page.insertBefore(t,page.firstChild);}
+    t.innerHTML=PAGOS.map(function(p){return '<button class="'+(p[0]===id?'on':'')+'" onclick="ebPagosIr(\''+p[0]+'\')">'+p[1]+'</button>';}).join('');
+    var g=document.getElementById('nav-pagosgrupo'); if(g)g.classList.add('active');
+  }
+  window.ebPagosIr=irPagos;
+  // Portada del proyecto arriba del Listado general (la elegida en Láminas o, si no hay, el último render)
+  function portada(){
+    var pg=document.getElementById('page-compras'), pid=(typeof currentProjId!=='undefined')?currentProjId:''; if(!pg||!pid)return;
+    var b=document.getElementById('lgPortada');
+    if(!b){b=document.createElement('div');b.id='lgPortada';pg.insertBefore(b,pg.firstChild);}
+    var p=(typeof projects!=='undefined'?projects:[]).find(function(x){return x.id===pid;})||{};
+    var pintar=function(url){b.style.backgroundImage=url?'url("'+String(url).replace(/"/g,'%22')+'")':'none';b.style.backgroundColor=p.color||'#5C6B4E';
+      b.innerHTML='<div class="velo"></div><div class="tx"><h1>'+e(p.name||'Proyecto')+'</h1><p>'+e([p.client,p.addr].filter(Boolean).join(' · '))+'</p></div>';};
+    if(fotoCache[pid]!==undefined){pintar(fotoCache[pid]);return;}
+    pintar('');
+    var SB='https://iucjhzsnlotojvpyjcfo.supabase.co/rest/v1/';
+    Promise.all([
+      fetch(SB+'projects?select=portada&id=eq.'+encodeURIComponent(pid)).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];}),
+      fetch(SB+'logs?select=extra&category=eq.render&project_id=eq.'+encodeURIComponent(pid)+'&order=id.desc&limit=30').then(function(r){return r.ok?r.json():[];}).catch(function(){return [];})
+    ]).then(function(x){
+      var url=((x[0]||[])[0]||{}).portada||'';
+      if(!url)(x[1]||[]).some(function(l){var ex={};try{ex=typeof l.extra==='string'?JSON.parse(l.extra||'{}'):(l.extra||{});}catch(z){}if(ex.oculto||!ex.url||/pdf/i.test(ex.mime||'')||/\.pdf($|\?)/i.test(ex.url))return false;url=ex.url;return true;});
+      fotoCache[pid]=url; if(currentProjId===pid)pintar(url);
+    });
+  }
+  window.ebPortadaRefrescar=function(){fotoCache={};portada();};
+  // Si cambia la portada en "Láminas", el listado la vuelve a buscar
+  ['lmPortada','lmPortadaSubir'].forEach(function(f){if(typeof window[f]==='function'){var o=window[f];window[f]=function(){fotoCache={};return o.apply(this,arguments);};}});
+  if(typeof window.go==='function'){var _g=window.go;window.go=function(id){
+    var r=_g.apply(this,arguments);
+    try{ordenar();}catch(x){}
+    if(PAGOS.some(function(p){return p[0]===id;})){try{tabsPagos(id);}catch(x){}}
+    else{var g=document.getElementById('nav-pagosgrupo');if(g)g.classList.remove('active');}
+    if(id==='compras'){try{portada();}catch(x){}}
+    return r;};}
+  if(typeof window.applyMode==='function'){var _am=window.applyMode;window.applyMode=function(){var r=_am.apply(this,arguments);try{ordenar();}catch(x){}return r;};}
+  ordenar(); setTimeout(ordenar,1500); setTimeout(ordenar,4000);
 })();
 </script>
 </body>
