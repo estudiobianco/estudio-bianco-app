@@ -287,6 +287,27 @@ body.pn-open #flot{display:none!important;}
 .g-est,.g-ab,.g-pie{z-index:2;}
 .g-t:hover img{transform:scale(1.03);}
 .g-pdf{width:100%;height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#fff;font-size:13px;cursor:pointer;gap:4px;}
+/* Documentos (PDF): hoja blanca sobre fondo beige, letras grises (02-12-2026) */
+.g-t.es-pdf{background:#EFE9DE;}
+.g-t.es-pdf .g-pdf{color:#8A857C;gap:10px;}
+.g-hoja{height:62%;aspect-ratio:1/1.414;background:#fff;border-radius:3px;box-shadow:0 8px 20px -10px rgba(60,50,35,.35);padding:9% 9%;display:flex;flex-direction:column;gap:7%;transition:transform .2s;}
+.g-t.es-pdf:hover .g-hoja{transform:scale(1.04) rotate(-1deg);}
+.g-hoja span{font:600 11px/1 var(--fd);color:#B7AFA2;letter-spacing:.12em;margin-bottom:4%;}
+.g-hoja i{display:block;height:3px;width:100%;background:#E6E0D5;border-radius:2px;}
+.g-pdf small{font-size:12px;color:#8A857C;}
+.g-t.es-pdf .g-pie{background:linear-gradient(to top,rgba(239,233,222,.98) 55%,rgba(239,233,222,0));color:#4A4740;}
+.g-t.es-pdf .g-tx span{color:#8A857C;opacity:1;}
+.g-t.es-pdf .g-pdf{justify-content:flex-start;padding-top:6%;}
+.g-t.es-pdf .g-pdf small{display:none;}
+#visor.claro{background:rgba(239,233,222,.97);}
+#visor.claro .vbar,#visor.claro .vbar a{color:#5E5A52;}
+#visor.claro iframe{box-shadow:0 10px 30px -14px rgba(60,50,35,.4);}
+/* Agenda proveedores: logo a la izquierda */
+.pv-logo{width:40px;height:40px;border-radius:10px;background:var(--card2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;position:relative;}
+.pv-logo em{font:500 13px/1 var(--fd);font-style:normal;color:var(--ink2);}
+.pv-logo img{position:absolute;inset:6px;width:calc(100% - 12px);height:calc(100% - 12px);object-fit:contain;background:#fff;}
+.pv-logo.img{background:#fff;}
+.pv-logo.img em{visibility:hidden;}
 .g-pdf b{font:600 30px/1 var(--fd);letter-spacing:.05em;}
 .g-est{position:absolute;left:10px;top:10px;font:600 11px/1 var(--fd);padding:7px 10px;border-radius:999px;color:#2E7D4C;background:var(--vs);}
 .g-est.no{background:var(--gs);color:var(--ink2);}.g-est.ca{background:var(--as);color:#9A6A16;}
@@ -907,7 +928,7 @@ html{overflow-x:clip;}
     arr.forEach(function(d){
       var es_=est(d), nC=(D.respuestas||[]).filter(function(x){return x.docId===d.id&&x.comentario;}).length;
       var bdg=es_==='Aprobado'?'<span class="g-est ok">✓ Aprobado</span>':es_==='Rechazado'?'<span class="g-est no">✕ Rechazado</span>':es_==='Cambios solicitados'?'<span class="g-est ca">✎ Cambios pedidos</span>':'';
-      h+='<div class="g-t">'+(d.pdf?'<div class="g-pdf" onclick="ebVerDoc('+d.id+')"><b>PDF</b>Abrir documento</div>':'<div class="g-bg" style="background-image:url(\''+e(d.url)+'\')"></div><img src="'+e(d.url)+'" alt="'+e(d.titulo)+'" loading="lazy" onclick="ebVerDoc('+d.id+')">')
+      h+='<div class="g-t'+(d.pdf?' es-pdf':'')+'">'+(d.pdf?'<div class="g-pdf" onclick="ebVerDoc('+d.id+')"><div class="g-hoja"><span>PDF</span><i></i><i></i><i style="width:70%"></i><i></i><i style="width:55%"></i></div><small>Toca para abrir el documento</small></div>':'<div class="g-bg" style="background-image:url(\''+e(d.url)+'\')"></div><img src="'+e(d.url)+'" alt="'+e(d.titulo)+'" loading="lazy" onclick="ebVerDoc('+d.id+')">')
         +bdg
         +'<div class="g-ab"><button class="g-ap'+(es_==='Aprobado'?' on':'')+'" onclick="ebR('+d.id+',\'Aprobado\',1)" title="Aprobar">✓ Aprobar</button><button class="g-re'+(es_==='Rechazado'?' on':'')+'" onclick="ebR('+d.id+',\'Rechazado\',1)" title="Rechazar">✕ Rechazar</button></div>'
         +'<div class="g-pie"><div class="g-tx" onclick="ebVerDoc('+d.id+')"><b>'+e(d.titulo)+'</b><span>'+[d.proveedor,d.espacio,d.version>1?'Versión '+d.version:'',d.fecha?fechaCorta(d.fecha):''].filter(Boolean).map(e).join(' · ')+(d.nota?' · 📝 nota del estudio':'')+(nC?' · 💬 '+nC:'')+'</span></div>'
@@ -931,7 +952,10 @@ html{overflow-x:clip;}
     var v=document.getElementById('visor');
     v.querySelector('.vc').innerHTML=(d.pdf?'<iframe src="'+e(d.url)+'"></iframe>':'<img src="'+e(d.url)+'" alt="">')+infoDoc(d);
     v.querySelector('.vt').innerHTML=e(d.titulo)+(d.pdf?' · <a href="'+e(d.url)+'" target="_blank" rel="noopener">abrir PDF en otra pestaña ↗</a>':'');
+    v.classList.toggle('claro',!!d.pdf); // documentos: fondo claro, como una hoja sobre la mesa
     v.classList.add('open');
+    // Cuántas veces el cliente abre cada documento (lo ve solo el estudio)
+    if(!EQ){try{post({accion:'vistadoc',docId:id,nombre:miNombre()}).catch(function(){});}catch(x){}}
   };
   // Foto del producto: con link abre la tienda en otra pestaña; sin link, la imagen en grande con sus comentarios
   function phFoto(it){
@@ -1230,7 +1254,10 @@ html{overflow-x:clip;}
         +(p.correo?'<a href="mailto:'+e(p.correo)+'">✉ '+e(p.correo)+'</a>':'')
         +(wurl?'<a href="'+e(wurl)+'" target="_blank" rel="noopener">↗ '+e(web.replace(/^https?:\/\/(www\.)?/i,'').replace(/\/$/,''))+'</a>':'')
         +((p.direccion||p.ciudad)?'<span>⌖ '+e(p.direccion||p.ciudad)+'</span>':'');
-      return '<div class="acc-i"><button class="acc-h" onclick="this.parentNode.classList.toggle(\'open\')"><span><b>'+e(p.nombre)+'</b><small>'+[p.rubro,p.productos+' producto'+(p.productos===1?'':'s')].filter(Boolean).map(e).join(' · ')+'</small></span><span class="chev">⌄</span></button>'
+      // Logo del proveedor a la izquierda (el ícono de su página web); si no hay, sus iniciales
+      var dom=web.replace(/^https?:\/\//i,'').replace(/^www\./i,'').split('/')[0], ini=String(p.nombre||'?').split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w[0].toUpperCase();}).join('');
+      var logo='<span class="pv-logo"><em>'+e(ini)+'</em>'+(dom?'<img src="https://www.google.com/s2/favicons?domain='+encodeURIComponent(dom)+'&sz=128" alt="" loading="lazy" onload="if(this.naturalWidth>16)this.parentNode.classList.add(\'img\');else this.remove();" onerror="this.remove()">':'')+'</span>';
+      return '<div class="acc-i"><button class="acc-h" onclick="this.parentNode.classList.toggle(\'open\')">'+logo+'<span style="flex:1;min-width:0;"><b>'+e(p.nombre)+'</b><small>'+[p.rubro,p.productos+' producto'+(p.productos===1?'':'s')].filter(Boolean).map(e).join(' · ')+'</small></span><span class="chev">⌄</span></button>'
         +'<div class="acc-b">'+(p.especialidad?'<div class="meta">'+e(p.especialidad)+'</div>':'')+(datos||'<span style="color:var(--tx3);">Sin datos de contacto</span>')+'</div></div>';
     }).join('')+'</div>';
   }

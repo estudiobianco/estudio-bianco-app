@@ -4901,7 +4901,7 @@ function renderGantt(){
       .then(function(data){
         // Base del guardado seguro: todos los registros que hay en la nube (aunque no se muestren)
         if(data){BASE_OK.logs[pid]=true;recordar('logs',pid,data.map(function(x){var r=logToRow(logFromRow(x),pid);if(window.__logsNoItemId)delete r.item_id;return r;}));}
-        if(data)data=data.filter(function(x){return x.category!=='lamina'&&x.category!=='render'&&x.category!=='cotizacion'&&x.category!=='visita'&&x.category!=='actividad';}); cb(data&&data.length?data.map(logFromRow):null); })
+        if(data)data=data.filter(function(x){return x.category!=='lamina'&&x.category!=='render'&&x.category!=='cotizacion'&&x.category!=='visita'&&x.category!=='actividad'&&x.category!=='vistadoc';}); cb(data&&data.length?data.map(logFromRow):null); })
       .catch(function(){ cb(null); });
   };
   window.sbDeleteLog=function(pid,logId){
@@ -9154,7 +9154,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
   var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1Y2poenNubG90b2p2cHlqY2ZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxMTIzMTYsImV4cCI6MjA5NDY4ODMxNn0.PKLG4LS1EjgfHE0GXAnyxWuEUhlZy5s7TWxe8luvuik';
   var BUCKET='Imagenes app estudio bianco';
   var H={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
-  var docs=[], coms=[], cargadoPid=null, portada='';
+  var docs=[], coms=[], cargadoPid=null, portada='', vistas={};
   var TIPOS={lamina:'Planos y láminas',render:'Looks y renders',cotizacion:'Cotizaciones de proveedores'};
   var SING={lamina:'lámina',render:'render',cotizacion:'cotización'};
   function e(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
@@ -9167,8 +9167,12 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
     Promise.all([
       fetch(SB+'/rest/v1/logs?select=*&project_id=eq.'+encodeURIComponent(pid)+'&category=in.(lamina,render,cotizacion)&order=id',{headers:H}).then(function(r){return r.ok?r.json():[];}),
       fetch(SB+'/rest/v1/logs?select=id,date,title,description,responsible,extra&project_id=eq.'+encodeURIComponent(pid)+'&category=eq.cliente&order=id.desc&limit=300',{headers:H}).then(function(r){return r.ok?r.json():[];}),
-      fetch(SB+'/rest/v1/projects?select=portada&id=eq.'+encodeURIComponent(pid),{headers:H}).then(function(r){return r.ok?r.json():[];})
-    ]).then(function(x){if(pid!==currentProjId)return;portada=((x[2]||[])[0]||{}).portada||'';docs=x[0]||[];docs.forEach(ex);coms=(x[1]||[]).map(function(c){ex(c);return c;}).filter(function(c){return c.extra.docId;});cargadoPid=pid;if(cb)cb();})
+      fetch(SB+'/rest/v1/projects?select=portada&id=eq.'+encodeURIComponent(pid),{headers:H}).then(function(r){return r.ok?r.json():[];}),
+      // Vistas de cada documento (02-12-2026): solo la administradora las puede leer (la base se las niega al equipo)
+      fetch(SB+'/rest/v1/logs?select=extra&project_id=eq.'+encodeURIComponent(pid)+'&category=eq.vistadoc&limit=5000',{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];})
+    ]).then(function(x){if(pid!==currentProjId)return;
+      vistas={};(x[3]||[]).forEach(function(l){var v=ex(l);if(!v.docId)return;var k=String(v.docId);vistas[k]=vistas[k]||{c:0,e:0,ult:''};if(v.quien==='estudio')vistas[k].e++;else{vistas[k].c++;if((v.at||'')>vistas[k].ult)vistas[k].ult=v.at||'';}});
+      portada=((x[2]||[])[0]||{}).portada||'';docs=x[0]||[];docs.forEach(ex);coms=(x[1]||[]).map(function(c){ex(c);return c;}).filter(function(c){return c.extra.docId;});cargadoPid=pid;if(cb)cb();})
     .catch(function(){if(cb)cb();});
   }
   function guardar(d){
@@ -9206,6 +9210,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
     return '<div class="lm-card'+(x.oculto?' oculto':'')+'"><div class="lm-th" onclick="lmVer('+d.id+')">'+(esPdf(d)?'<div class="pdf"><b>PDF</b>Ver documento</div>':'<img src="'+e(x.url)+'" alt="" loading="lazy">')
       +'<span class="lm-st '+e(cls)+'">'+(st==='Aprobado'?'✓ Aprobado':st==='Cambios solicitados'?'Cambios pedidos':st==='Rechazado'?'Descartado':'Por revisar')+'</span></div>'
       +'<div class="lm-bd"><div class="lm-t">'+e(d.title||'Sin nombre')+'</div><div class="lm-m">'+[x.proveedor,x.espacio,'Versión '+n,d.date].filter(Boolean).map(e).join(' · ')+(x.oculto?' · <b>oculto al cliente</b>':'')+'</div>'
+      +((typeof appMode!=='undefined'&&appMode==='admin')?(function(){var v=vistas[String(d.id)]||{c:0,e:0,ult:''};return '<div class="lm-m" title="Veces que se abrió el documento">👁 Cliente: <b>'+v.c+'</b> · Tú: <b>'+v.e+'</b>'+(v.ult?' · última del cliente '+e(new Date(v.ult).toLocaleDateString('es-CL',{day:'numeric',month:'short'})):'')+'</div>';})():'')
       +(d.description?'<div class="lm-n">'+e(d.description)+'</div>':'')
       +'<div class="lm-acts">'+(!esPdf(d)&&d.category!=='cotizacion'&&x.url?(x.url===portada?'<button disabled style="color:#B8791F;border-color:#EBCF9F;">★ Es la portada</button>':'<button onclick="lmPortada(\''+e(x.url).replace(/'/g,'%27')+'\')">★ Usar de portada</button>'):'')+'<button onclick="lmEditar('+d.id+')">Editar</button><label>Nueva versión<input type="file" accept="image/*,application/pdf" style="display:none;" onchange="lmVersion('+d.id+',this)"></label><button onclick="lmOcultar('+d.id+')">'+(x.oculto?'Mostrar al cliente':'Ocultar')+'</button><button onclick="lmBorrar('+d.id+')" style="color:var(--dn);">Borrar</button></div></div>'
       +(cs.length?'<div class="lm-com">'+cs.map(function(c){return '<div><b>'+e(c.responsible||'Cliente')+'</b> · '+e(String(c.title||'').replace(/^Cliente: /,'').split(' · ')[0])+(c.description?': '+e(c.description):'')+' <span style="color:var(--tx3);">'+e(c.date||'')+'</span></div>';}).join('')+'</div>':'')+'</div>';
@@ -9268,6 +9273,11 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
     var d=docs.find(function(x){return x.id===id;}); if(!d)return; var u=ex(d).url;
     document.getElementById('lmOvC').innerHTML=esPdf(d)?'<iframe src="'+e(u)+'"></iframe>':'<img src="'+e(u)+'" alt="">';
     document.getElementById('lmOv').classList.add('open');
+    // Cuenta las veces que la administradora abre el documento (registro 'vistadoc', quien: estudio)
+    if(typeof appMode!=='undefined'&&appMode==='admin'){
+      var k=String(id);vistas[k]=vistas[k]||{c:0,e:0,ult:''};vistas[k].e++;
+      fetch(SB+'/rest/v1/logs',{method:'POST',headers:Object.assign({},H,{Prefer:'return=minimal'}),body:JSON.stringify({id:Date.now()*10+Math.floor(Math.random()*10),project_id:currentProjId,date:hoy(),type:'Nota general',title:'Vio un documento',description:'',commits:'',responsible:'Estudio',due_date:'',status:'Completada',amount:0,category:'vistadoc',item_id:null,extra:JSON.stringify({docId:id,quien:'estudio',at:new Date().toISOString()})})}).catch(function(){});
+    }
   };
   window.lmCerrarVista=function(){document.getElementById('lmOv').classList.remove('open');document.getElementById('lmOvC').innerHTML='';};
 
@@ -11174,7 +11184,10 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
 .in-bar div{height:100%;border-radius:99px;}
 .in-herr{display:flex;gap:10px;flex-wrap:wrap;margin-top:30px;}
 /* 02-12-2026: tarjetas verticales tipo Instagram (4:5) y botón Nuevo proyecto junto a los filtros */
-.in-grid{grid-template-columns:repeat(auto-fill,minmax(220px,1fr))!important;gap:20px!important;}
+.in-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important;gap:16px!important;}
+@media (max-width:1300px){.in-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important;}}
+@media (max-width:950px){.in-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;}}
+.in-bd h3{font-size:14px!important;}.in-bd p{font-size:11.5px!important;}
 .in-ph{height:auto!important;aspect-ratio:4/5;}
 .in-nuevo{background:#5C6B4E!important;border-color:#5C6B4E!important;color:#fff!important;}
 @media (max-width:700px){.in-grid{grid-template-columns:repeat(2,1fr)!important;gap:10px!important;}}
