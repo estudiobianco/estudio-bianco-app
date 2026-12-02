@@ -71,11 +71,13 @@ async function acceso(q) {
   // Links "obra-..." = portal de obra (contratistas y mueblistas): tabla portal_obra, solo planos, renders y recorrido 3D
   const esObra = /^obra-/.test(q.s);
   const lk = esObra
-    ? await sb('portal_obra?select=project_id,nombre&slug=eq.' + encodeURIComponent(q.s) + '&activo=eq.true&pin=not.is.null&limit=1')
+    ? await sb('portal_obra?select=project_id,nombre,sin_clave&slug=eq.' + encodeURIComponent(q.s) + '&activo=eq.true&or=(pin.not.is.null,sin_clave.eq.true)&limit=1')
     : await sb('portal_links?select=project_id&slug=eq.' + encodeURIComponent(q.s) + '&pin=not.is.null&limit=1');
   if (!lk || !lk[0]) return { cod: 404 };
   const r = await sb('projects?select=' + CAMPOS_PROY + '&id=eq.' + encodeURIComponent(lk[0].project_id) + '&limit=1');
   if (!r || !r[0]) return { cod: 404 };
+  // Link de obra "sin clave" (lo eligió Ankel, 02-12-2026): abre directo; el slug lleva un código al azar
+  if (esObra && lk[0].sin_clave) return { p: r[0], obra: { nombre: lk[0].nombre || '' } };
   const ipClave = 'ip:' + String(q.ip || '').slice(0, 60);
   const est = await intentos(q.s), estIp = q.ip ? await intentos(ipClave) : { fallos: 0 };
   const bloq = [est, estIp].map(e => e.bloqueado_hasta ? new Date(e.bloqueado_hasta) : null).filter(d => d && d > new Date()).sort((a, b) => b - a)[0];
@@ -309,7 +311,7 @@ async function respuestaDoc(p, b, res) {
 }
 
 // Ingreso al portal: queda constancia (nombre, fecha y hora). Si la misma persona vuelve antes de 30 minutos, no se repite.
-async function visita(p, nombre, req, res) {
+async function visita(p, nombre, req, res, esObra) {
   if (!nombre) return res.status(400).json({ ok: false, error: 'Escribe tu nombre.' });
   const ult = await sb('logs?select=extra&project_id=eq.' + encodeURIComponent(p.id) + '&category=eq.visita&responsible=eq.' + encodeURIComponent(nombre) + '&order=id.desc&limit=1');
   if (ult && ult[0]) { let x = {}; try { x = JSON.parse(ult[0].extra || '{}'); } catch (e) {} if (x.at && Date.now() - Date.parse(x.at) < 30 * 60 * 1000) return res.status(200).json({ ok: true, repetida: true }); }
@@ -317,7 +319,7 @@ async function visita(p, nombre, req, res) {
   await sb('logs', { method: 'POST', headers: H({ Prefer: 'return=minimal' }), body: JSON.stringify({
     id: Date.now() * 10 + Math.floor(Math.random() * 10), project_id: p.id, date: hoySantiago(), type: 'Nota general', title: 'Ingresó al portal', description: '',
     commits: '', responsible: nombre, due_date: '', status: 'Completada', amount: 0, category: 'visita', item_id: null,
-    extra: JSON.stringify({ visita: true, equipo: equipo, at: new Date().toISOString() })
+    extra: JSON.stringify(Object.assign({ visita: true, equipo: equipo, at: new Date().toISOString() }, esObra ? { obra: true } : {}))
   }) });
   return res.status(200).json({ ok: true });
 }
@@ -436,7 +438,7 @@ module.exports = async function handler(req, res) {
       const a = await acceso({ k: b.k, s: b.s, pin: b.pin, ip: String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() });
       if (!a.p) return negar(res, a);
       const p = a.p;
-      if (b.accion === 'visita') return await visita(p, limpio(b.nombre, 80), req, res);
+      if (b.accion === 'visita') return await visita(p, limpio(b.nombre, 80), req, res, !!a.obra);
       if (b.accion === 'vistadoc') return await vistaDoc(p, b, res);
       // El portal de obra es solo para mirar: no aprueba, no comenta, no registra compras
       if (a.obra) return res.status(403).json({ ok: false, error: 'Este portal es solo para consultar.' });
