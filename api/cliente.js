@@ -68,7 +68,11 @@ async function avisarAdmin(slug, pid) {
 async function acceso(q) {
   if (q.k) { const p = await proyectoDe(q.k); return p ? { p: p } : { cod: 404 }; }
   if (!slugValido(q.s)) return { cod: 404 };
-  const lk = await sb('portal_links?select=project_id&slug=eq.' + encodeURIComponent(q.s) + '&pin=not.is.null&limit=1');
+  // Links "obra-..." = portal de obra (contratistas y mueblistas): tabla portal_obra, solo planos, renders y recorrido 3D
+  const esObra = /^obra-/.test(q.s);
+  const lk = esObra
+    ? await sb('portal_obra?select=project_id,nombre&slug=eq.' + encodeURIComponent(q.s) + '&activo=eq.true&pin=not.is.null&limit=1')
+    : await sb('portal_links?select=project_id&slug=eq.' + encodeURIComponent(q.s) + '&pin=not.is.null&limit=1');
   if (!lk || !lk[0]) return { cod: 404 };
   const r = await sb('projects?select=' + CAMPOS_PROY + '&id=eq.' + encodeURIComponent(lk[0].project_id) + '&limit=1');
   if (!r || !r[0]) return { cod: 404 };
@@ -78,7 +82,7 @@ async function acceso(q) {
   if (bloq) return { cod: 429, min: Math.max(1, Math.ceil((bloq - Date.now()) / 60000)) };
   const pin = String(q.pin || '').replace(/\D/g, '');
   if (!pin) return { cod: 401 };
-  const ok = await sb('rpc/portal_verificar', { method: 'POST', body: JSON.stringify({ p_slug: q.s, p_pin: pin }) });
+  const ok = await sb(esObra ? 'rpc/portal_obra_verificar' : 'rpc/portal_verificar', { method: 'POST', body: JSON.stringify({ p_slug: q.s, p_pin: pin }) });
   if (ok !== true) {
     const f = (est.fallos || 0) + 1, min = minutosBloqueo(f);
     await anotarFallo(q.s, f, min);
@@ -87,7 +91,7 @@ async function acceso(q) {
     return { cod: min ? 429 : 401, mala: true, quedan: min ? 0 : Math.max(0, (f >= 10 ? 20 : f >= 5 ? 10 : 5) - f), min: min };
   }
   if (est.fallos || est.bloqueado_hasta) await sb('portal_intentos?slug=eq.' + encodeURIComponent(q.s), { method: 'PATCH', headers: H({ Prefer: 'return=minimal' }), body: JSON.stringify({ fallos: 0, bloqueado_hasta: null, updated_at: new Date().toISOString() }) });
-  return { p: r[0] };
+  return { p: r[0], obra: esObra ? { nombre: lk[0].nombre || '' } : null };
 }
 // VISTA EQUIPO (16-11-2026): Javiera (o Ankel) ve el portal de un cliente desde la app, con SU sesión de la app.
 // Sin clave del cliente. El link solo no sirve: hace falta el token de la sesión de la app (encabezado x-equipo),
@@ -206,7 +210,7 @@ function repartirAbonos(bloques, abonos) {
 // "Cómo va tu proyecto": etapa, próximas reuniones marcadas para el cliente y avances de obra.
 // Solo sale lo que el estudio marcó "Mostrar al cliente"; las partidas de obra y los hitos salen salvo que se desmarquen.
 async function seguimientoDe(p) {
-  const ls = (await sb('logs?select=id,date,due_date,type,title,status,category,extra,description,commits&project_id=eq.' + encodeURIComponent(p.id) + '&or=(category.is.null,category.not.in.(cliente,visita,actividad,lamina,render,cotizacion,vistadoc))&order=date')) || [];
+  const ls = (await sb('logs?select=id,date,due_date,type,title,status,category,extra,description,commits&project_id=eq.' + encodeURIComponent(p.id) + '&or=(category.is.null,category.not.in.(cliente,visita,actividad,lamina,render,cotizacion,vistadoc,recorrido))&order=date')) || [];
   const hoy = hoySantiago(), proximas = [], avances = [], reuniones = [];
   ls.forEach(l => {
     let x = {}; try { x = l.extra ? JSON.parse(l.extra) : {}; } catch (e) {}
@@ -290,7 +294,7 @@ async function respuestaDoc(p, b, res) {
   if (!(docId > 0) || decision === null) return res.status(400).json({ ok: false, error: 'Respuesta no válida.' });
   if (!decision && !comentario) return res.status(400).json({ ok: false, error: 'Escribe un comentario.' });
   if (decision === 'Cambios solicitados' && !comentario) return res.status(400).json({ ok: false, error: 'Cuéntanos qué cambio quieres.' });
-  const d = await sb('logs?select=id,title,category,extra&project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + docId + '&category=in.(lamina,render,cotizacion)&limit=1');
+  const d = await sb('logs?select=id,title,category,extra&project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + docId + '&category=in.(lamina,render,cotizacion,recorrido)&limit=1');
   if (!d || !d[0]) return res.status(404).json({ ok: false, error: 'Documento no encontrado.' });
   let x = {}; try { x = d[0].extra ? JSON.parse(d[0].extra) : {}; } catch (e) {}
   if (x.oculto) return res.status(404).json({ ok: false, error: 'Documento no encontrado.' });
@@ -323,7 +327,7 @@ async function visita(p, nombre, req, res) {
 async function vistaDoc(p, b, res) {
   const docId = +b.docId, nombre = limpio(b.nombre, 80) || 'Cliente';
   if (!(docId > 0)) return res.status(400).json({ ok: false });
-  const d = await sb('logs?select=id&project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + docId + '&category=in.(lamina,render,cotizacion)&limit=1');
+  const d = await sb('logs?select=id&project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + docId + '&category=in.(lamina,render,cotizacion,recorrido)&limit=1');
   if (!d || !d[0]) return res.status(404).json({ ok: false });
   const ult = await sb('logs?select=extra&project_id=eq.' + encodeURIComponent(p.id) + '&category=eq.vistadoc&responsible=eq.' + encodeURIComponent(nombre) + '&order=id.desc&limit=5');
   const reciente = (ult || []).some(l => { let x = {}; try { x = JSON.parse(l.extra || '{}'); } catch (e) {} return +x.docId === docId && x.at && Date.now() - Date.parse(x.at) < 10 * 60 * 1000; });
@@ -362,7 +366,7 @@ module.exports = async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       const q = req.query || {};
-      let p, eq = null;
+      let p, eq = null, obra = null;
       if (q.equipo) {
         eq = await accesoEquipo(req.headers['x-equipo'], q.equipo);
         if (!eq.p) return res.status(eq.cod || 401).json({ ok: false, equipo: true, error: eq.error });
@@ -370,14 +374,14 @@ module.exports = async function handler(req, res) {
       } else {
         const a = await acceso({ k: q.k, s: q.s, pin: req.headers['x-clave'], ip: String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() });
         if (!a.p) return negar(res, a);
-        p = a.p;
+        p = a.p; obra = a.obra || null;
       }
       const items = (await sb('items?select=' + CAMPOS_ITEM + '&project_id=eq.' + encodeURIComponent(p.id) + '&cat=neq.Honorarios&order=id')) || [];
       // mismo orden manual que en la app del estudio (sin orden guardado, el de creación)
       items.sort((a, b) => (a.sort_order == null ? a.id : a.sort_order) - (b.sort_order == null ? b.id : b.sort_order));
       const provs = await proveedoresDe(items);
       const mv = await movimientosDe(p).catch(() => ({ porItem: {}, abonos: [] }));
-      const docsRaw = (await sb('logs?select=id,date,title,description,status,category,extra&project_id=eq.' + encodeURIComponent(p.id) + '&category=in.(lamina,render,cotizacion)&order=id')) || [];
+      const docsRaw = (await sb('logs?select=id,date,title,description,status,category,extra&project_id=eq.' + encodeURIComponent(p.id) + '&category=in.(lamina,render,cotizacion,recorrido)&order=id')) || [];
       const docs = docsRaw.map(d => { let x = {}; try { x = d.extra ? JSON.parse(d.extra) : {}; } catch (e) {} return { d, x }; })
         .filter(o => !o.x.oculto && o.x.url)
         .map(o => ({ id: o.d.id, tipo: o.d.category, titulo: o.d.title || '', nota: o.d.description || '', estado: o.d.status || '', fecha: o.d.date || '', url: o.x.url, pdf: /pdf/i.test(o.x.mime || '') || /\.pdf($|\?)/i.test(o.x.url), espacio: o.x.espacio || '', proveedor: o.x.proveedor || '', version: (o.x.versiones || []).length + 1, anteriores: (o.x.versiones || []).map(v => ({ url: v.url, pdf: /pdf/i.test(v.mime || ''), fecha: v.fecha || '' })) }));
@@ -413,6 +417,16 @@ module.exports = async function handler(req, res) {
         out.proyecto.facturacion = ''; out.plan = []; out.abonos = [];
         out.items.forEach(it => { it.pagado = 0; it.pagos = []; it.vence = ''; });
       }
+      if (obra) {
+        // Portal de obra (contratistas y mueblistas): SOLO planos, renders y recorrido 3D. Nada de listado,
+        // cotizaciones, precios, pagos, proveedores, comentarios del cliente ni datos de facturación. (02-12-2026)
+        return res.status(200).json({
+          ok: true, obra: { nombre: obra.nombre || '' },
+          proyecto: { nombre: out.proyecto.nombre, cliente: '', direccion: out.proyecto.direccion, inicio: '', facturacion: '', requisitos: '', color: out.proyecto.color, portada: out.proyecto.portada },
+          contactos: CONTACTOS.filter(c => !/pagos/i.test(c.area)), seguimiento: null, servicio: null, items: [], plan: [], abonos: [], proveedores: [], respuestas: [],
+          documentos: docs.filter(d => ['lamina', 'render', 'recorrido'].indexOf(d.tipo) >= 0).map(d => Object.assign({}, d, { nota: '', estado: '' }))
+        });
+      }
       return res.status(200).json(out);
     }
 
@@ -424,6 +438,8 @@ module.exports = async function handler(req, res) {
       const p = a.p;
       if (b.accion === 'visita') return await visita(p, limpio(b.nombre, 80), req, res);
       if (b.accion === 'vistadoc') return await vistaDoc(p, b, res);
+      // El portal de obra es solo para mirar: no aprueba, no comenta, no registra compras
+      if (a.obra) return res.status(403).json({ ok: false, error: 'Este portal es solo para consultar.' });
       if (b.accion === 'fin') return await terminar(p, limpio(b.nombre, 80) || 'Cliente', res);
       if (b.accion === 'compra') return await compra(p, b, res);
       if (b.docId) return await respuestaDoc(p, b, res);
