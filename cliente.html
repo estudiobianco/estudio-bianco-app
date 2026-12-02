@@ -1295,7 +1295,11 @@ html{overflow-x:clip;}
   function miNombre(){if(EQ)return (D&&D.quien)||'equipo';if(D&&D.obra)return D.obra.nombre||'Contratista';try{return localStorage.getItem('ebc_nombre')||'';}catch(x){return '';}}
   function nombrePara(fn){var n=miNombre();if(n){fn(n);return;}abrirModal('nombre',null,'',fn);}
   window.ebCambiarNombre=function(){abrirModal('nombre',null,'',function(){pintar();});};
-  function post(cuerpo){return fetch('/api/cliente',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign(cred(),cuerpo))}).then(function(r){return r.json();});}
+  function post(cuerpo){
+    // Si en este navegador hay sesión del estudio, las entradas y vistas no se cuentan: si no, cuando el estudio abre
+    // el link parecería que lo vio el cliente o el proveedor (02-12-2026)
+    if((cuerpo.accion==='visita'||cuerpo.accion==='vistadoc')&&tokEq())return Promise.resolve({ok:true,estudio:true});
+    return fetch('/api/cliente',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign(cred(),cuerpo))}).then(function(r){return r.json();});}
   function aplicarLocal(it,dec){
     it.estado=dec==='Por revisar'?'':dec;
     if(dec==='Aprobado'&&it.grupo)D.items.forEach(function(x){if(x.grupo===it.grupo)x.elegida=(x===it);});
