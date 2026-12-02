@@ -8762,12 +8762,12 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
     // El link lleva un código al azar al final para que no se pueda adivinar (sobre todo si va sin clave)
     var sin=!!(document.getElementById('obSin')||{}).checked, cod=Math.random().toString(36).slice(2,8);
     var base=slugDe(proyNombre()).split('-').slice(0,3).join('-'), slug=('obra-'+base+'-'+slugDe(nom)).slice(0,52).replace(/-+$/,'')+'-'+cod, pin=sin?'':pinNuevo();
-    guardarObra(pid,nom,slug,pin).then(function(){if(pin)obraClaro[slug]=pin;pintarObra(pid);tst('✓ Link de obra creado');}).catch(function(){alert('No se pudo crear el link de obra. Intenta de nuevo.');});
+    guardarObra(pid,nom,slug,pin).then(function(){if(pin){obraClaro[slug]=pin;try{localStorage.setItem('eb_pin_obra_'+slug,pin);}catch(x){}}pintarObra(pid);tst('✓ Link de obra creado');}).catch(function(){alert('No se pudo crear el link de obra. Intenta de nuevo.');});
   };
   window.portalObraClave=function(id,slug,nom){
     if(!confirm('¿Crear una clave nueva para '+nom+'? La anterior deja de servir.'))return;
     var pid=currentProjId, pin=pinNuevo();
-    guardarObra(pid,nom,slug,pin).then(function(){obraClaro[slug]=pin;pintarObra(pid);tst('✓ Clave nueva');}).catch(function(){alert('No se pudo cambiar la clave.');});
+    guardarObra(pid,nom,slug,pin).then(function(){obraClaro[slug]=pin;try{localStorage.setItem('eb_pin_obra_'+slug,pin);}catch(x){}pintarObra(pid);tst('✓ Clave nueva');}).catch(function(){alert('No se pudo cambiar la clave.');});
   };
   window.portalObraQuitar=function(id){
     if(!confirm('¿Desactivar este link de obra? Esa persona ya no podrá entrar.'))return;
@@ -8783,13 +8783,13 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
     if(sl.length<3){alert('El nombre del link debe tener al menos 3 letras o números.');return;}
     if(['api','cliente','index','admin','app','www'].indexOf(sl)>=0){alert('Ese nombre está reservado. Usa otro, por ejemplo el apellido del cliente.');return;}
     if(pin.length!==4){alert('La clave debe tener 4 números.');return;}
-    guardarSlug(pid,sl,pin).then(function(){portalDatos.portal_slug=sl;portalDatos.portal_pin='••••';portalDatos.pin_claro=pin;pintarModal(pid,portalDatos.portal_token||'');tst('✓ Link creado');})
+    guardarSlug(pid,sl,pin).then(function(){try{localStorage.setItem('eb_pin_'+pid,pin);}catch(x){}portalDatos.portal_slug=sl;portalDatos.portal_pin='••••';portalDatos.pin_claro=pin;pintarModal(pid,portalDatos.portal_token||'');tst('✓ Link creado');})
       .catch(function(s){alert(s==='repetido'?'Ese nombre de link ya lo usa otro proyecto. Elige otro.':'No se pudo guardar ('+s+'). Intenta de nuevo.');});
   };
   window.portalNuevaClave=function(){
     if(!confirm('¿Cambiar la clave? Tu cliente tendrá que escribir la nueva la próxima vez que entre.'))return;
     var pid=currentProjId, pin=pinNuevo();
-    guardarSlug(pid,portalDatos.portal_slug,pin).then(function(){portalDatos.portal_pin='••••';portalDatos.pin_claro=pin;pintarModal(pid,portalDatos.portal_token||'');tst('✓ Clave nueva: '+pin);}).catch(function(){alert('No se pudo cambiar la clave. Intenta de nuevo.');});
+    guardarSlug(pid,portalDatos.portal_slug,pin).then(function(){try{localStorage.setItem('eb_pin_'+pid,pin);}catch(x){}portalDatos.portal_pin='••••';portalDatos.pin_claro=pin;pintarModal(pid,portalDatos.portal_token||'');tst('✓ Clave nueva: '+pin);}).catch(function(){alert('No se pudo cambiar la clave. Intenta de nuevo.');});
   };
   window.portalEditarSlug=function(){
     var n=prompt('Nuevo nombre del link (solo letras, números y guiones):',portalDatos.portal_slug||''); if(n===null)return;
@@ -8799,7 +8799,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
   };
   window.portalQuitarSlug=function(){
     if(!confirm('¿Desactivar este link? Tu cliente ya no podrá entrar con él.'))return;
-    var pid=currentProjId; guardarSlug(pid,'','').then(function(){portalDatos.portal_slug='';portalDatos.portal_pin='';portalDatos.pin_claro='';pintarModal(pid,portalDatos.portal_token||'');tst('Link desactivado');}).catch(function(){alert('No se pudo desactivar.');});
+    var pid=currentProjId; guardarSlug(pid,'','').then(function(){try{localStorage.removeItem('eb_pin_'+pid);}catch(x){}portalDatos.portal_slug='';portalDatos.portal_pin='';portalDatos.pin_claro='';pintarModal(pid,portalDatos.portal_token||'');tst('Link desactivado');}).catch(function(){alert('No se pudo desactivar.');});
   };
   window.portalCopiarMsj=function(){
     if(!portalDatos.pin_claro){alert('Por seguridad la clave guardada no se puede volver a ver. Si no la tienes anotada, toca "Cambiar clave" y envía la nueva.');return;}
@@ -11846,6 +11846,20 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
 #ebVerCli{display:block;width:calc(100% - 24px);margin:10px 12px 4px;background:#2A2C29;color:#fff;border:0;border-radius:12px;padding:12px 10px;font-family:inherit;font-weight:700;font-size:13px;line-height:1.25;letter-spacing:.05em;cursor:pointer;text-align:center;}
 #ebVerCli small{display:block;font-weight:400;letter-spacing:0;font-size:11px;opacity:.8;margin-top:3px;}
 #ebVerCli:hover{background:#000;}
+/* 03-12-2026: links del cliente y de proveedores, cada uno con su botón para copiar el mensaje de WhatsApp */
+#ebLinks{margin:10px 12px 4px;display:flex;flex-direction:column;gap:6px;}
+#ebLinks .ebl-row{display:flex;gap:6px;align-items:stretch;}
+#ebLinks #ebVerCli,#ebLinks #ebVerProv{margin:0;width:auto;flex:1;min-width:0;}
+#ebVerProv{display:block;background:#5C6B4E;color:#fff;border:0;border-radius:12px;padding:12px 8px;font-family:inherit;font-weight:700;font-size:12.5px;line-height:1.25;letter-spacing:.04em;cursor:pointer;text-align:center;}
+#ebVerProv small{display:block;font-weight:400;letter-spacing:0;font-size:11px;opacity:.85;margin-top:3px;}
+#ebVerProv:hover{background:#4A573F;}
+#ebLinks .ebl-cp{width:42px;flex-shrink:0;border:1px solid var(--bd2);background:var(--surface);border-radius:12px;cursor:pointer;font-size:12px;line-height:1.1;color:var(--tx2);padding:4px 2px;font-family:inherit;}
+#ebLinks .ebl-cp b{display:block;font-size:16px;}
+#ebLinks .ebl-cp:hover{border-color:var(--ac);color:var(--tx);}
+#ebProvMenu{background:var(--surface);border:1px solid var(--bd);border-radius:10px;padding:6px 8px;font-size:12.5px;}
+#ebProvMenu div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-top:1px solid var(--bd);}
+#ebProvMenu div:first-child{border-top:0;}
+#ebProvMenu a{color:var(--ac);text-decoration:none;cursor:pointer;margin-left:6px;}
 </style>
 <script>
 // ══════════════════════════════════════════════════
@@ -11854,18 +11868,69 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
 // y que el equipo haya escrito su clave hace menos de 24 horas. Sin claves de clientes.
 // ══════════════════════════════════════════════════
 (function(){
-  function montar(){
-    var nb=document.querySelector('nav .nb'); if(!nb||document.getElementById('ebVerCli'))return;
-    var b=document.createElement('button'); b.id='ebVerCli'; b.type='button';
-    b.innerHTML='👁 VER LINK CLIENTES<small>Vista equipo</small>';
-    b.onclick=function(){
-      var pid=currentProjId; if(!pid)return;
-      var w=window.open('about:blank','_blank');
-      var ir=function(){var u='/cliente.html?equipo='+encodeURIComponent(pid);if(w)w.location.href=u;else location.href=u;};
-      if(typeof window.ebToken==='function')window.ebToken().then(ir,ir); else ir();
-    };
-    nb.parentNode.insertBefore(b,nb.nextSibling);
+  // 03-12-2026: bajo "VER LINK CLIENTES" va "VER LINK PROVEEDORES" (perfil para proveedores / portal de obra),
+  // y al lado de cada uno un botón que copia el mensaje de WhatsApp listo (link + clave si se conoce).
+  // La clave del cliente está cifrada en la base: se incluye solo si se creó o cambió en ESTE computador (localStorage eb_pin_<proyecto>).
+  // Los botones de copiar y el de proveedores son solo para la administradora (portal_links y portal_obra son solo suyos).
+  var SB='https://iucjhzsnlotojvpyjcfo.supabase.co', BASE='https://estudio-bianco-app.vercel.app';
+  var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1Y2poenNubG90b2p2cHlqY2ZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxMTIzMTYsImV4cCI6MjA5NDY4ODMxNn0.PKLG4LS1EjgfHE0GXAnyxWuEUhlZy5s7TWxe8luvuik';
+  var H={apikey:KEY,Authorization:'Bearer '+KEY};
+  function esAdm(){try{return appMode==='admin';}catch(e){return false;}}
+  function e(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  function proyNom(){try{var p=projects.find(function(x){return x.id===currentProjId;});return p?p.name:'';}catch(x){return '';}}
+  function ls(k){try{return localStorage.getItem(k)||'';}catch(x){return '';}}
+  function copiar(txt,ok){try{navigator.clipboard.writeText(txt).then(function(){tst(ok);},function(){prompt('Copia este mensaje:',txt);});}catch(x){prompt('Copia este mensaje:',txt);}}
+  function obras(pid){return fetch(SB+'/rest/v1/portal_obra?select=nombre,slug,sin_clave&project_id=eq.'+encodeURIComponent(pid)+'&activo=eq.true&order=id',{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];});}
+  function msjObra(o){var cl=o.sin_clave?'':ls('eb_pin_obra_'+o.slug);return 'Hola'+(o.nombre?' '+o.nombre:'')+', este es el perfil para proveedores del proyecto '+proyNom()+' de Estudio Bianco, con los planos, renders y el recorrido 3D: '+BASE+'/'+o.slug+(cl?'\nClave: '+cl:'');}
+  function menuProv(lista){
+    var m=document.getElementById('ebProvMenu'); if(!m)return;
+    m.innerHTML=lista.map(function(o,i){return '<div><span>'+e(o.nombre||'Proveedor')+'</span><span><a onclick="ebLinkProv('+i+',\'ver\')">ver</a><a onclick="ebLinkProv('+i+',\'copiar\')">copiar</a></span></div>';}).join('');
+    m.hidden=false; window.__ebObras=lista;
   }
+  window.ebLinkProv=function(i,acc){var o=(window.__ebObras||[])[i];if(!o)return;if(acc==='ver')window.open(BASE+'/'+o.slug,'_blank','noopener');else copiar(msjObra(o),'✓ Mensaje para '+(o.nombre||'el proveedor')+' copiado: pégalo en WhatsApp');};
+  function provAccion(acc){
+    var pid=currentProjId; if(!pid||!esAdm())return;
+    var w=acc==='ver'?window.open('about:blank','_blank'):null;
+    obras(pid).then(function(lista){
+      if(!lista.length){if(w)w.close();if(confirm('Este proyecto aún no tiene perfil para proveedores. ¿Lo creas ahora?'))portalAbrir();return;}
+      if(lista.length>1){if(w)w.close();menuProv(lista);return;}
+      var o=lista[0];
+      if(acc==='ver'){if(w)w.location.href=BASE+'/'+o.slug;}else copiar(msjObra(o),'✓ Mensaje para '+(o.nombre||'el proveedor')+' copiado: pégalo en WhatsApp');
+    });
+  }
+  function copiarCliente(){
+    var pid=currentProjId; if(!pid||!esAdm())return;
+    fetch(SB+'/rest/v1/portal_links?select=slug,pin&project_id=eq.'+encodeURIComponent(pid),{headers:H}).then(function(r){return r.ok?r.json():[];}).then(function(a){
+      var x=a&&a[0]||{};
+      if(!x.slug||!x.pin){if(confirm('Este proyecto aún no tiene link para el cliente. ¿Lo creas ahora?'))portalAbrir();return;}
+      var cl=ls('eb_pin_'+pid), L=BASE+'/'+x.slug;
+      if(!cl){if(!confirm('La clave del cliente está guardada cifrada y en este computador no la tengo anotada.\n\n¿Copio solo el link? (Para incluir la clave, crea una nueva en "Link para el cliente": desde ahí queda recordada.)'))return;}
+      copiar('Hola, este es el link de tu proyecto en Estudio Bianco: '+L+(cl?'\nTu clave es: '+cl:''),'✓ Mensaje para el cliente copiado: pégalo en WhatsApp');
+    });
+  }
+  function montar(){
+    var nb=document.querySelector('nav .nb'); if(!nb)return;
+    var box=document.getElementById('ebLinks');
+    if(!box){
+      box=document.createElement('div');box.id='ebLinks';
+      box.innerHTML='<div class="ebl-row"><button id="ebVerCli" type="button">👁 VER LINK CLIENTES<small>Vista equipo</small></button><button class="ebl-cp ebl-adm" type="button" id="ebCpCli" title="Copiar el mensaje de WhatsApp con el link (y la clave) para el cliente"><b>📋</b>copiar</button></div>'
+        +'<div class="ebl-row ebl-adm"><button id="ebVerProv" type="button">👁 VER LINK PROVEEDORES<small>Contratistas y mueblistas</small></button><button class="ebl-cp" type="button" id="ebCpProv" title="Copiar el mensaje de WhatsApp con el link para el proveedor"><b>📋</b>copiar</button></div>'
+        +'<div id="ebProvMenu" hidden></div>';
+      nb.parentNode.insertBefore(box,nb.nextSibling);
+      document.getElementById('ebVerCli').onclick=function(){
+        var pid=currentProjId; if(!pid)return;
+        var w=window.open('about:blank','_blank');
+        var ir=function(){var u='/cliente.html?equipo='+encodeURIComponent(pid);if(w)w.location.href=u;else location.href=u;};
+        if(typeof window.ebToken==='function')window.ebToken().then(ir,ir); else ir();
+      };
+      document.getElementById('ebCpCli').onclick=copiarCliente;
+      document.getElementById('ebVerProv').onclick=function(){provAccion('ver');};
+      document.getElementById('ebCpProv').onclick=function(){provAccion('copiar');};
+    }
+    var adm=esAdm(); box.querySelectorAll('.ebl-adm').forEach(function(el){el.style.display=adm?'':'none';});
+  }
+  if(typeof window.openProject==='function'){var _op=window.openProject;window.openProject=function(){var m=document.getElementById('ebProvMenu');if(m)m.hidden=true;return _op.apply(this,arguments);};}
+  if(typeof window.applyMode==='function'){var _am=window.applyMode;window.applyMode=function(){var r=_am.apply(this,arguments);try{montar();}catch(x){}return r;};}
   montar(); setTimeout(montar,1500);
 })();
 </script>
