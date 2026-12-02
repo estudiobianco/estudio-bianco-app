@@ -26,14 +26,14 @@ body{background:var(--ground);color:var(--ink);font:15px/1.45 'Open Sans',system
 #map img{display:block;width:100%;height:auto}
 #map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 #map .lab{font:500 12px Poppins,sans-serif;color:var(--soft);padding:2px 4px 6px}
-#bottom{position:fixed;z-index:6;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+#bottom{position:fixed;z-index:6;left:0;right:0;bottom:calc(34px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
 .seg{display:flex;gap:3px;overflow-x:auto;max-width:100%;padding:4px;pointer-events:auto;border-radius:999px;scrollbar-width:none}
 .seg button{flex:none;font:500 14px Poppins,sans-serif;border:0;border-radius:999px;padding:0 16px;min-height:42px;background:transparent;color:var(--ink);cursor:pointer}
 .seg button:hover{background:rgba(238,232,222,.6)}
 .seg button[aria-pressed=true]{background:var(--sel);font-weight:600}
-#stops button{min-height:36px;font-size:13px;padding:0 14px}
+#stops button,#bottom .vseg button{min-height:36px;font-size:13px;padding:0 14px}
 button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
-.panel{position:fixed;inset:0;z-index:4;background:var(--ground);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(90px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(130px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));gap:12px}
+.panel{position:fixed;inset:0;z-index:4;background:var(--ground);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(90px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(150px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));gap:12px}
 .panel .frame{position:relative;background:#fff;border-radius:18px;padding:14px;box-shadow:0 2px 14px rgba(60,50,40,.10);max-width:100%;max-height:100%;display:flex;min-height:0;flex:0 1 auto}
 .panel img{display:block;max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
 #planbox{position:relative;line-height:0}
@@ -48,7 +48,7 @@ button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 #logo{position:fixed;z-index:7;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));width:118px;height:auto;fill:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));pointer-events:none}
 #note{position:fixed;z-index:5;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none}
 #load{position:fixed;inset:0;z-index:9;display:grid;place-items:center;font:500 15px Poppins,sans-serif;color:#6b6157;background:var(--ground);transition:opacity .6s;text-align:center;padding:24px}
-@media(max-width:700px){#logo{width:88px;bottom:calc(132px + env(safe-area-inset-bottom,0px))}#note{bottom:calc(136px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:700px){#logo{width:88px;bottom:calc(150px + env(safe-area-inset-bottom,0px))}#note{bottom:calc(154px + env(safe-area-inset-bottom,0px))}}
 @media(max-width:560px){#map{width:124px}#info{max-width:calc(100vw - 32px - 140px)}#place{font-size:17px}.seg button{padding:0 12px;font-size:13px}}
 </style>
 </head><body>
@@ -122,10 +122,14 @@ if(DATA.maqueta&&DATA.maqueta.archivo){
 }
 (DATA.extras||[]).forEach((x,k)=>{
   const id='p-x'+k, vistas=x.vistas||[];if(!vistas.length)return;
-  ex.insertAdjacentHTML('beforeend','<section id="'+id+'" class="panel" hidden>'+(vistas.length>1?'<div class="seg card"></div>':'')+'<div class="frame"><img class="extra-img" alt=""></div><p class="cap"></p></section>');
+  ex.insertAdjacentHTML('beforeend','<section id="'+id+'" class="panel" hidden><div class="frame"><img class="extra-img" alt=""></div><p class="cap"></p></section>');
   const s=$(id),img=s.querySelector('img');img.src=U(vistas[0].archivo);s.querySelector('.cap').textContent=x.texto||x.nombre||'';
-  const seg=s.querySelector('.seg');
-  if(seg){vistas.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.nombre||('Vista '+(i+1));b.setAttribute('aria-pressed',i===0);b.onclick=()=>{img.src=U(v.archivo);seg.querySelectorAll('button').forEach(z=>z.setAttribute('aria-pressed',z===b))};seg.appendChild(b)})}
+  // Estados del mueble (Cerrado / Puertas abiertas / Cajones abiertos) abajo, sobre los modos; solo en su modo
+  if(vistas.length>1){
+    const seg=document.createElement('div');seg.className='seg card vseg';seg.dataset.m='x'+k;seg.hidden=true;
+    vistas.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.nombre||('Vista '+(i+1));b.setAttribute('aria-pressed',i===0);b.onclick=()=>{img.src=U(v.archivo);seg.querySelectorAll('button').forEach(z=>z.setAttribute('aria-pressed',z===b))};seg.appendChild(b)});
+    $('bottom').insertBefore(seg,$('modes'));
+  }
   modos.push(['x'+k,x.nombre||'Detalle']);panels['x'+k]=s;
 });
 modos.forEach(([m,t])=>{const b=document.createElement('button');b.dataset.m=m;b.textContent=t;b.setAttribute('aria-pressed',m==='walk');b.onclick=()=>setMode(m);$('modes').appendChild(b)});
@@ -148,6 +152,7 @@ if(PL){
  $('planbox').querySelectorAll('.pin').forEach(b=>{b.querySelector('span').textContent=P[+b.dataset.i].nombre;b.onclick=()=>{const i=+b.dataset.i;setMode('walk');if(i!==cur)go(i,true)}});
 }
 function setMode(m){mode=m;Object.entries(panels).forEach(([k,el])=>el.hidden=k!==m);
+ document.querySelectorAll('#bottom .vseg').forEach(sg=>sg.hidden=sg.dataset.m!==m);
  const w=m==='walk';$('stops').hidden=!w||P.length<2;$('map').hidden=!w||!PL;$('info').hidden=!w;$('note').hidden=!w;
  document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m))}
 
