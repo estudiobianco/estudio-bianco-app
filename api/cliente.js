@@ -206,7 +206,7 @@ function repartirAbonos(bloques, abonos) {
 // "Cómo va tu proyecto": etapa, próximas reuniones marcadas para el cliente y avances de obra.
 // Solo sale lo que el estudio marcó "Mostrar al cliente"; las partidas de obra y los hitos salen salvo que se desmarquen.
 async function seguimientoDe(p) {
-  const ls = (await sb('logs?select=id,date,due_date,type,title,status,category,extra,description,commits&project_id=eq.' + encodeURIComponent(p.id) + '&or=(category.is.null,category.not.in.(cliente,visita,actividad,lamina,render,cotizacion))&order=date')) || [];
+  const ls = (await sb('logs?select=id,date,due_date,type,title,status,category,extra,description,commits&project_id=eq.' + encodeURIComponent(p.id) + '&or=(category.is.null,category.not.in.(cliente,visita,actividad,lamina,render,cotizacion,vistadoc))&order=date')) || [];
   const hoy = hoySantiago(), proximas = [], avances = [], reuniones = [];
   ls.forEach(l => {
     let x = {}; try { x = l.extra ? JSON.parse(l.extra) : {}; } catch (e) {}
@@ -318,6 +318,24 @@ async function visita(p, nombre, req, res) {
   return res.status(200).json({ ok: true });
 }
 
+// El cliente abrió una lámina, render o cotización: queda un registro (category 'vistadoc', solo lo ve la
+// administradora). Si la misma persona abre el mismo documento antes de 10 minutos, no se cuenta de nuevo. (02-12-2026)
+async function vistaDoc(p, b, res) {
+  const docId = +b.docId, nombre = limpio(b.nombre, 80) || 'Cliente';
+  if (!(docId > 0)) return res.status(400).json({ ok: false });
+  const d = await sb('logs?select=id&project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + docId + '&category=in.(lamina,render,cotizacion)&limit=1');
+  if (!d || !d[0]) return res.status(404).json({ ok: false });
+  const ult = await sb('logs?select=extra&project_id=eq.' + encodeURIComponent(p.id) + '&category=eq.vistadoc&responsible=eq.' + encodeURIComponent(nombre) + '&order=id.desc&limit=5');
+  const reciente = (ult || []).some(l => { let x = {}; try { x = JSON.parse(l.extra || '{}'); } catch (e) {} return +x.docId === docId && x.at && Date.now() - Date.parse(x.at) < 10 * 60 * 1000; });
+  if (reciente) return res.status(200).json({ ok: true, repetida: true });
+  await sb('logs', { method: 'POST', headers: H({ Prefer: 'return=minimal' }), body: JSON.stringify({
+    id: Date.now() * 10 + Math.floor(Math.random() * 10), project_id: p.id, date: hoySantiago(), type: 'Nota general', title: 'Vio un documento', description: '',
+    commits: '', responsible: nombre, due_date: '', status: 'Completada', amount: 0, category: 'vistadoc', item_id: null,
+    extra: JSON.stringify({ docId: docId, quien: 'cliente', at: new Date().toISOString() })
+  }) });
+  return res.status(200).json({ ok: true });
+}
+
 // "Terminé de revisar": cuenta las respuestas actuales y deja un registro con el resumen
 async function terminar(p, nombre, res) {
   const its = (await sb('items?select=item,client_status,opt_group,opt_sel&project_id=eq.' + encodeURIComponent(p.id) + '&cat=neq.Honorarios')) || [];
@@ -405,6 +423,7 @@ module.exports = async function handler(req, res) {
       if (!a.p) return negar(res, a);
       const p = a.p;
       if (b.accion === 'visita') return await visita(p, limpio(b.nombre, 80), req, res);
+      if (b.accion === 'vistadoc') return await vistaDoc(p, b, res);
       if (b.accion === 'fin') return await terminar(p, limpio(b.nombre, 80) || 'Cliente', res);
       if (b.accion === 'compra') return await compra(p, b, res);
       if (b.docId) return await respuestaDoc(p, b, res);
