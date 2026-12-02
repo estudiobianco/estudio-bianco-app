@@ -861,7 +861,7 @@ html{overflow-x:clip;}
       +'<div class="portada ancha">'+(foto?'<img src="'+e(foto.url)+'" alt="">':'')+'<div class="velo"></div><div class="texto"><h1>'+e(D.proyecto.nombre)+'</h1>'+(D.proyecto.cliente||D.proyecto.direccion?'<span class="cli">'+[D.proyecto.cliente,D.proyecto.direccion].filter(Boolean).map(e).join(' · ')+'</span>':'')+'</div></div>';
     var nom=miNombre();
     if(EQ)h+='<div class="eq-banda"><b>VER LINK CLIENTES · VISTA EQUIPO</b><span>Así ve '+e(D.proyecto.cliente||'el cliente')+' su portal. Solo para el equipo de Estudio Bianco: no compartir. Para responder comentarios, usa la app.</span></div>';
-    if(D.obra)h+='<div class="eq-banda"><b>PORTAL DE OBRA'+(D.obra.nombre?' · '+e(D.obra.nombre).toUpperCase():'')+'</b><span>Planos, renders y recorrido 3D del proyecto. Solo para consultar; por favor no lo compartas. Ante cualquier duda, escríbenos.</span></div>';
+    if(D.obra)h+='<div class="eq-banda"><b>'+e(String(/^proyecto\b/i.test(D.proyecto.nombre||'')?D.proyecto.nombre:'Proyecto '+(D.proyecto.nombre||'')).toUpperCase())+' · PERFIL PARA PROVEEDORES</b><span>'+(D.obra.nombre?'Para '+e(D.obra.nombre)+'. ':'')+'Planos, renders y recorrido 3D del proyecto. Solo para consultar; por favor no lo compartas. Ante cualquier duda, escríbenos.</span></div>';
     if(!EQ&&!D.obra)h+='<div class="hola"><h2>Hola'+(nom?', '+e(nom.split(' ')[0]):'')+'</h2>'+(nom?'<span>Respondes como '+e(nom)+' · <a href="#" onclick="ebCambiarNombre();return false;">cambiar</a></span>':'')+'</div>';
     // Punto rojo en la pestaña donde hay algo nuevo para el cliente
     var nv=novedades();
