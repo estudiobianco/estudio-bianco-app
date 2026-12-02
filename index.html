@@ -11878,10 +11878,14 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
 #ebLinks .ebl-cp{width:42px;flex-shrink:0;border:1px solid var(--bd2);background:var(--surface);border-radius:12px;cursor:pointer;font-size:12px;line-height:1.1;color:var(--tx2);padding:4px 2px;font-family:inherit;}
 #ebLinks .ebl-cp b{display:block;font-size:16px;}
 #ebLinks .ebl-cp:hover{border-color:var(--ac);color:var(--tx);}
-#ebProvMenu{background:var(--surface);border:1px solid var(--bd);border-radius:10px;padding:6px 8px;font-size:12.5px;}
-#ebProvMenu div{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:5px 0;border-top:1px solid var(--bd);}
-#ebProvMenu div:first-child{border-top:0;}
-#ebProvMenu a{color:var(--ac);text-decoration:none;cursor:pointer;margin-left:6px;}
+/* 02-12-2026: con varios proveedores la lista se abre bajo el botón verde, una ficha por proveedor */
+#ebProvMenu{background:#EEF2E9;border:1.5px solid #5C6B4E;border-radius:12px;padding:10px;font-size:12.5px;}
+#ebProvMenu .pm-t{font-weight:700;color:#4A573F;margin-bottom:6px;}
+#ebProvMenu .pm-i{background:#fff;border-radius:10px;padding:8px 9px;margin-top:6px;}
+#ebProvMenu .pm-i b{display:block;margin-bottom:6px;color:#2A2C29;}
+#ebProvMenu .pm-b{display:flex;gap:6px;}
+#ebProvMenu .pm-b a,#ebProvMenu .pm-b button{flex:1;text-align:center;border-radius:8px;padding:7px 4px;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;text-decoration:none;border:1px solid #5C6B4E;background:#fff;color:#4A573F;}
+#ebProvMenu .pm-b a{background:#5C6B4E;color:#fff;}
 </style>
 <script>
 // ══════════════════════════════════════════════════
@@ -11902,23 +11906,27 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
   function proyNom(){try{var p=projects.find(function(x){return x.id===currentProjId;});return p?p.name:'';}catch(x){return '';}}
   function ls(k){try{return localStorage.getItem(k)||'';}catch(x){return '';}}
   function copiar(txt,ok){try{navigator.clipboard.writeText(txt).then(function(){tst(ok);},function(){prompt('Copia este mensaje:',txt);});}catch(x){prompt('Copia este mensaje:',txt);}}
-  function obras(pid){return fetch(SB+'/rest/v1/portal_obra?select=nombre,slug,sin_clave&project_id=eq.'+encodeURIComponent(pid)+'&activo=eq.true&order=id',{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];});}
+  function obras(pid){return fetch(SB+'/rest/v1/portal_obra?select=nombre,slug,sin_clave&project_id=eq.'+encodeURIComponent(pid)+'&activo=eq.true&order=id',{headers:H}).then(function(r){return r.ok?r.json():Promise.reject(r.status);});}
   function msjObra(o){var cl=o.sin_clave?'':ls('eb_pin_obra_'+o.slug);return 'Hola'+(o.nombre?' '+o.nombre:'')+', este es el perfil para proveedores del proyecto '+proyNom()+' de Estudio Bianco, con los planos, renders y el recorrido 3D: '+BASE+'/'+o.slug+(cl?'\nClave: '+cl:'');}
-  function menuProv(lista){
+  function menuProv(lista,acc){
     var m=document.getElementById('ebProvMenu'); if(!m)return;
-    m.innerHTML=lista.map(function(o,i){return '<div><span>'+e(o.nombre||'Proveedor')+'</span><span><a onclick="ebLinkProv('+i+',\'ver\')">ver</a><a onclick="ebLinkProv('+i+',\'copiar\')">copiar</a></span></div>';}).join('');
-    m.hidden=false; window.__ebObras=lista;
+    window.__ebObras=lista; m.setAttribute('data-acc',acc);
+    m.innerHTML='<div class="pm-t">¿Cuál proveedor?</div>'+lista.map(function(o,i){return '<div class="pm-i"><b>'+e(o.nombre||'Proveedor')+'</b><div class="pm-b"><a href="'+e(BASE+'/'+o.slug)+'" target="_blank" rel="noopener">Ver</a><button type="button" onclick="ebLinkProv('+i+')">Copiar</button></div></div>';}).join('');
+    m.hidden=false; try{m.scrollIntoView({block:'nearest'});}catch(x){}
   }
-  window.ebLinkProv=function(i,acc){var o=(window.__ebObras||[])[i];if(!o)return;if(acc==='ver')window.open(BASE+'/'+o.slug,'_blank','noopener');else copiar(msjObra(o),'✓ Mensaje para '+(o.nombre||'el proveedor')+' copiado: pégalo en WhatsApp');};
+  window.ebLinkProv=function(i){var o=(window.__ebObras||[])[i];if(o)copiar(msjObra(o),'✓ Mensaje para '+(o.nombre||'el proveedor')+' copiado: pégalo en WhatsApp');};
+  // Nunca se abre una pestaña en blanco de antemano: si hay varios proveedores (o ninguno) se cerraba sola y parecía una falla
   function provAccion(acc){
-    var pid=currentProjId; if(!pid||!esAdm())return;
-    var w=acc==='ver'?window.open('about:blank','_blank'):null;
+    var pid=currentProjId, m=document.getElementById('ebProvMenu'); if(!pid||!esAdm())return;
+    if(m&&!m.hidden){var misma=m.getAttribute('data-acc')===acc;m.hidden=true;if(misma)return;}
     obras(pid).then(function(lista){
-      if(!lista.length){if(w)w.close();if(confirm('Este proyecto aún no tiene perfil para proveedores. ¿Lo creas ahora?'))portalAbrir();return;}
-      if(lista.length>1){if(w)w.close();menuProv(lista);return;}
+      if(pid!==currentProjId)return;
+      if(!lista.length){if(confirm('Este proyecto aún no tiene perfil para proveedores. ¿Lo creas ahora?'))portalAbrir();return;}
+      if(lista.length>1){menuProv(lista,acc);return;}
       var o=lista[0];
-      if(acc==='ver'){if(w)w.location.href=BASE+'/'+o.slug;}else copiar(msjObra(o),'✓ Mensaje para '+(o.nombre||'el proveedor')+' copiado: pégalo en WhatsApp');
-    });
+      if(acc==='copiar'){copiar(msjObra(o),'✓ Mensaje para '+(o.nombre||'el proveedor')+' copiado: pégalo en WhatsApp');return;}
+      var w=window.open(BASE+'/'+o.slug,'_blank'); if(w){try{w.opener=null;}catch(x){}}else menuProv(lista,acc); // si el navegador bloquea la pestaña, queda el botón Ver
+    },function(){alert('No se pudieron cargar los proveedores. Revisa tu internet e intenta de nuevo.');});
   }
   function copiarCliente(){
     var pid=currentProjId; if(!pid||!esAdm())return;
