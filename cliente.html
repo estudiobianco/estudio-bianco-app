@@ -976,6 +976,8 @@ html{overflow-x:clip;}
   }
   window.ebVerDoc=function(id){
     var d=(D.documentos||[]).find(function(x){return x.id===id;}); if(!d)return;
+    // Cuántas veces abre cada documento el cliente o el proveedor (lo ve solo el estudio); va antes para contar también los de OneDrive
+    if(!EQ){try{post({accion:'vistadoc',docId:id,nombre:miNombre()}).catch(function(){});}catch(x){}}
     // Planos pesados guardados en OneDrive: se abren en una pestaña nueva
     if(d.url&&!/supabase\.co\//i.test(d.url)){window.open(d.url,'_blank','noopener');return;}
     var v=document.getElementById('visor');
@@ -983,8 +985,6 @@ html{overflow-x:clip;}
     v.querySelector('.vt').innerHTML=e(d.titulo)+(d.pdf?' · <a href="'+e(d.url)+'" target="_blank" rel="noopener">abrir PDF en otra pestaña ↗</a>':'');
     v.classList.toggle('claro',!!d.pdf); // documentos: fondo claro, como una hoja sobre la mesa
     v.classList.add('open');
-    // Cuántas veces el cliente abre cada documento (lo ve solo el estudio)
-    if(!EQ){try{post({accion:'vistadoc',docId:id,nombre:miNombre()}).catch(function(){});}catch(x){}}
   };
   // Foto del producto: con link abre la tienda en otra pestaña; sin link, la imagen en grande con sus comentarios
   function phFoto(it){

@@ -9201,7 +9201,20 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
   var KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Iml1Y2poenNubG90b2p2cHlqY2ZvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzkxMTIzMTYsImV4cCI6MjA5NDY4ODMxNn0.PKLG4LS1EjgfHE0GXAnyxWuEUhlZy5s7TWxe8luvuik';
   var BUCKET='Imagenes app estudio bianco';
   var H={apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':'application/json'};
-  var docs=[], coms=[], cargadoPid=null, portada='', vistas={};
+  var docs=[], coms=[], cargadoPid=null, portada='', vistas={}, provs=[];
+  // Quién abrió cada documento y cuántas veces (solo la administradora). Proveedores: no ven cotizaciones.
+  function vistasHtml(d){
+    if(!(typeof appMode!=='undefined'&&appMode==='admin'))return '';
+    var v=vistas[String(d.id)]||{c:0,e:0,ult:'',p:{}}, f=function(s){return s?' · '+e(new Date(s).toLocaleString('es-CL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})):'';};
+    var lin=function(nom,n,ult){return '<div class="lm-m">'+(n?'👁':'○')+' '+e(nom)+': '+(n?'<b>lo vio '+n+(n===1?' vez':' veces')+'</b>'+f(ult):'<span style="color:#8C2F39;">aún no lo ve</span>')+'</div>';};
+    var h=lin('Cliente',v.c,v.ult);
+    if(d.category!=='cotizacion'){
+      var ya={};
+      provs.forEach(function(n){var k=n.toLowerCase();ya[k]=1;var x=(v.p||{})[k];h+=lin(n,x?x.n:0,x?x.ult:'');});
+      Object.keys(v.p||{}).forEach(function(k){if(!ya[k])h+=lin(v.p[k].nom,v.p[k].n,v.p[k].ult);});
+    }
+    return h+(v.e?'<div class="lm-m" style="opacity:.7;">Tú: '+v.e+'</div>':'');
+  }
   var TIPOS={lamina:'Planos y láminas',render:'Looks y renders',cotizacion:'Cotizaciones de proveedores'};
   var SING={lamina:'lámina',render:'render',cotizacion:'cotización'};
   function e(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
@@ -9216,9 +9229,18 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
       fetch(SB+'/rest/v1/logs?select=id,date,title,description,responsible,extra&project_id=eq.'+encodeURIComponent(pid)+'&category=eq.cliente&order=id.desc&limit=300',{headers:H}).then(function(r){return r.ok?r.json():[];}),
       fetch(SB+'/rest/v1/projects?select=portada&id=eq.'+encodeURIComponent(pid),{headers:H}).then(function(r){return r.ok?r.json():[];}),
       // Vistas de cada documento (02-12-2026): solo la administradora las puede leer (la base se las niega al equipo)
-      fetch(SB+'/rest/v1/logs?select=extra&project_id=eq.'+encodeURIComponent(pid)+'&category=eq.vistadoc&limit=5000',{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];})
+      fetch(SB+'/rest/v1/logs?select=responsible,extra&project_id=eq.'+encodeURIComponent(pid)+'&category=eq.vistadoc&order=id.desc&limit=5000',{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];}),
+      // Proveedores con link activo: para saber también quién NO ha abierto cada documento
+      fetch(SB+'/rest/v1/portal_obra?select=nombre&project_id=eq.'+encodeURIComponent(pid)+'&activo=eq.true&order=id',{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];})
     ]).then(function(x){if(pid!==currentProjId)return;
-      vistas={};(x[3]||[]).forEach(function(l){var v=ex(l);if(!v.docId)return;var k=String(v.docId);vistas[k]=vistas[k]||{c:0,e:0,ult:''};if(v.quien==='estudio')vistas[k].e++;else{vistas[k].c++;if((v.at||'')>vistas[k].ult)vistas[k].ult=v.at||'';}});
+      provs=(x[4]||[]).map(function(o){return String(o.nombre||'Contratista').trim();});
+      var provK={};provs.forEach(function(n){provK[n.toLowerCase()]=1;});
+      vistas={};(x[3]||[]).forEach(function(l){var v=ex(l);if(!v.docId)return;var k=String(v.docId), nom=String(l.responsible||'').trim(), at=v.at||'';
+        var m=vistas[k]=vistas[k]||{c:0,e:0,ult:'',p:{}};
+        if(v.quien==='estudio'){m.e++;return;}
+        // Los primeros registros (02-12) anotaban al proveedor como cliente: se reconocen por el nombre de su link
+        if(v.quien==='obra'||provK[nom.toLowerCase()]){var pk=nom.toLowerCase();m.p[pk]=m.p[pk]||{nom:nom,n:0,ult:''};m.p[pk].n++;if(at>m.p[pk].ult)m.p[pk].ult=at;return;}
+        m.c++;if(at>m.ult)m.ult=at;});
       portada=((x[2]||[])[0]||{}).portada||'';docs=x[0]||[];docs.forEach(ex);coms=(x[1]||[]).map(function(c){ex(c);return c;}).filter(function(c){return c.extra.docId;});cargadoPid=pid;if(cb)cb();})
     .catch(function(){if(cb)cb();});
   }
@@ -9254,7 +9276,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
     var rec=docs.filter(function(d){return d.category==='recorrido';});
     h+='<div class="lm-sec"><h2>Recorrido 3D</h2><span style="display:flex;gap:6px;"><label class="btn prim" style="cursor:pointer;" title="Elige todos los archivos de la carpeta del recorrido (incluye recorrido.json)">+ Subir recorrido<input type="file" multiple accept=".json,image/*" style="display:none;" onchange="lmRecorrido(this)"></label></span></div>';
     h+=rec.length?'<div class="lm-grid">'+rec.map(function(d){var x=ex(d);return '<div class="lm-card'+(x.oculto?' oculto':'')+'"><div class="lm-th" onclick="window.open(\''+e(x.url)+'\',\'_blank\',\'noopener\')"><div class="pdf"><b>3D</b>Abrir recorrido</div></div><div class="lm-bd"><div class="lm-t">'+e(d.title||'Recorrido 3D')+'</div><div class="lm-m">'+e(d.date||'')+(x.oculto?' · <b>oculto al cliente</b>':'')+'</div>'
-      +((typeof appMode!=='undefined'&&appMode==='admin')?(function(){var v=vistas[String(d.id)]||{c:0,e:0,ult:''};return '<div class="lm-m">👁 Cliente: <b>'+v.c+'</b></div>';})():'')
+      +vistasHtml(d)
       +'<div class="lm-acts"><button onclick="lmEditar('+d.id+')">Editar nombre</button><button onclick="lmOcultar('+d.id+')">'+(x.oculto?'Mostrar al cliente':'Ocultar')+'</button><button onclick="lmBorrar('+d.id+')" style="color:var(--dn);">Borrar</button></div></div></div>';}).join('')+'</div>'
       :'<div class="lm-empty">Aún no hay recorrido 3D. Cuando Claude te arme uno, sube aquí todos los archivos de su carpeta.</div>';
     b.innerHTML=h;
@@ -9284,7 +9306,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
     return '<div class="lm-card'+(x.oculto?' oculto':'')+'"><div class="lm-th" onclick="lmVer('+d.id+')">'+(esPdf(d)?'<div class="pdf"><b>PDF</b>Ver documento</div>':'<img src="'+e(x.url)+'" alt="" loading="lazy">')
       +'<span class="lm-st '+e(cls)+'">'+(st==='Aprobado'?'✓ Aprobado':st==='Cambios solicitados'?'Cambios pedidos':st==='Rechazado'?'Descartado':'Por revisar')+'</span></div>'
       +'<div class="lm-bd"><div class="lm-t">'+e(d.title||'Sin nombre')+'</div><div class="lm-m">'+[x.proveedor,x.espacio,'Versión '+n,d.date].filter(Boolean).map(e).join(' · ')+(x.oculto?' · <b>oculto al cliente</b>':'')+'</div>'
-      +((typeof appMode!=='undefined'&&appMode==='admin')?(function(){var v=vistas[String(d.id)]||{c:0,e:0,ult:''};return '<div class="lm-m" title="Veces que se abrió el documento">👁 Cliente: <b>'+v.c+'</b> · Tú: <b>'+v.e+'</b>'+(v.ult?' · última del cliente '+e(new Date(v.ult).toLocaleDateString('es-CL',{day:'numeric',month:'short'})):'')+'</div>';})():'')
+      +vistasHtml(d)
       +(d.description?'<div class="lm-n">'+e(d.description)+'</div>':'')
       +'<div class="lm-acts">'+(!esPdf(d)&&d.category!=='cotizacion'&&x.url?(x.url===portada?'<button disabled style="color:#B8791F;border-color:#EBCF9F;">★ Es la portada</button>':'<button onclick="lmPortada(\''+e(x.url).replace(/'/g,'%27')+'\')">★ Usar de portada</button>'):'')+'<button onclick="lmEditar('+d.id+')">Editar</button><label>Nueva versión<input type="file" accept="image/*,application/pdf" style="display:none;" onchange="lmVersion('+d.id+',this)"></label><button onclick="lmOcultar('+d.id+')">'+(x.oculto?'Mostrar al cliente':'Ocultar')+'</button><button onclick="lmBorrar('+d.id+')" style="color:var(--dn);">Borrar</button></div></div>'
       +(cs.length?'<div class="lm-com">'+cs.map(function(c){return '<div><b>'+e(c.responsible||'Cliente')+'</b> · '+e(String(c.title||'').replace(/^Cliente: /,'').split(' · ')[0])+(c.description?': '+e(c.description):'')+' <span style="color:var(--tx3);">'+e(c.date||'')+'</span></div>';}).join('')+'</div>':'')+'</div>';
@@ -9349,7 +9371,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
     document.getElementById('lmOv').classList.add('open');
     // Cuenta las veces que la administradora abre el documento (registro 'vistadoc', quien: estudio)
     if(typeof appMode!=='undefined'&&appMode==='admin'){
-      var k=String(id);vistas[k]=vistas[k]||{c:0,e:0,ult:''};vistas[k].e++;
+      var k=String(id);vistas[k]=vistas[k]||{c:0,e:0,ult:'',p:{}};vistas[k].e++;
       fetch(SB+'/rest/v1/logs',{method:'POST',headers:Object.assign({},H,{Prefer:'return=minimal'}),body:JSON.stringify({id:Date.now()*10+Math.floor(Math.random()*10),project_id:currentProjId,date:hoy(),type:'Nota general',title:'Vio un documento',description:'',commits:'',responsible:'Estudio',due_date:'',status:'Completada',amount:0,category:'vistadoc',item_id:null,extra:JSON.stringify({docId:id,quien:'estudio',at:new Date().toISOString()})})}).catch(function(){});
     }
   };
