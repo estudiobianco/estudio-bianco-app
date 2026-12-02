@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="es"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Recorrido 3D · Estudio Bianco</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@500;600&family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Visor de recorridos 3D de Estudio Bianco (02-12-2026).
+   Lee recorridos/<carpeta>/recorrido.json del almacenamiento de la app: puntos 360°, planta, maqueta y extras.
+   Basado en el recorrido de prueba El Golf V. */
+:root{color-scheme:light;--chip:rgba(255,255,255,.94);--ink:#3d3833;--soft:#8b7d6e;--sel:#eee8de;--acc:#9c8a74;--line:rgba(90,80,70,.12);--ground:#d9d4cc}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%;margin:0}
+body{background:var(--ground);color:var(--ink);font:15px/1.45 'Open Sans',system-ui,sans-serif;overflow:hidden}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+.card{background:var(--chip);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-radius:16px;box-shadow:0 1px 2px rgba(60,50,40,.08),0 0 0 1px var(--line)}
+#info{position:fixed;z-index:5;top:calc(14px + env(safe-area-inset-top,0px));left:max(16px,env(safe-area-inset-left,0px));padding:11px 16px;max-width:min(300px,calc(100vw - 32px - 150px))}
+#info h1{font:500 13px/1.3 Poppins,sans-serif;margin:0;color:var(--soft)}
+#place{font:600 21px/1.2 Poppins,sans-serif;margin:2px 0 3px}
+#hint{font-size:13px;color:var(--soft);margin:0}
+#map{position:fixed;z-index:5;top:calc(14px + env(safe-area-inset-top,0px));right:max(16px,env(safe-area-inset-right,0px));width:190px;padding:8px;cursor:pointer}
+#map .wrap{position:relative;border-radius:10px;overflow:hidden}
+#map img{display:block;width:100%;height:auto}
+#map svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+#map .lab{font:500 12px Poppins,sans-serif;color:var(--soft);padding:2px 4px 6px}
+#bottom{position:fixed;z-index:6;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:8px;pointer-events:none;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.seg{display:flex;gap:3px;overflow-x:auto;max-width:100%;padding:4px;pointer-events:auto;border-radius:999px;scrollbar-width:none}
+.seg button{flex:none;font:500 14px Poppins,sans-serif;border:0;border-radius:999px;padding:0 16px;min-height:42px;background:transparent;color:var(--ink);cursor:pointer}
+.seg button:hover{background:rgba(238,232,222,.6)}
+.seg button[aria-pressed=true]{background:var(--sel);font-weight:600}
+#stops button{min-height:36px;font-size:13px;padding:0 14px}
+button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.panel{position:fixed;inset:0;z-index:4;background:var(--ground);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(90px + env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) calc(130px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));gap:12px}
+.panel .frame{position:relative;background:#fff;border-radius:18px;padding:14px;box-shadow:0 2px 14px rgba(60,50,40,.10);max-width:100%;max-height:100%;display:flex;min-height:0;flex:0 1 auto}
+.panel img{display:block;max-width:100%;max-height:100%;object-fit:contain;border-radius:8px}
+#planbox{position:relative;line-height:0}
+#planbox img,.panel .big{max-height:calc(100svh - 280px);max-width:calc(100vw - 60px)}
+.panel .extra-img{max-height:calc(100svh - 340px);max-width:calc(100vw - 60px)}
+.pin{position:absolute;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:4px;border:0;background:none;padding:0;cursor:pointer;line-height:1.2}
+.pin i{width:22px;height:22px;border-radius:50%;background:#fff;border:4px solid var(--acc);box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.pin span{font:600 12px Poppins,sans-serif;color:var(--ink);background:#fff;border-radius:999px;padding:3px 9px;box-shadow:0 1px 3px rgba(0,0,0,.15);white-space:nowrap}
+.pin:hover i{background:var(--acc)}
+.panel>.seg,.panel>.cap{flex:none}
+.cap{font-size:13px;color:#5c5047;text-align:center;margin:0}
+#logo{position:fixed;z-index:7;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(20px + env(safe-area-inset-bottom,0px));width:118px;height:auto;fill:#fff;filter:drop-shadow(0 1px 2px rgba(0,0,0,.35));pointer-events:none}
+#note{position:fixed;z-index:5;left:max(16px,env(safe-area-inset-left,0px));bottom:calc(22px + env(safe-area-inset-bottom,0px));font-size:12px;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.6);pointer-events:none}
+#load{position:fixed;inset:0;z-index:9;display:grid;place-items:center;font:500 15px Poppins,sans-serif;color:#6b6157;background:var(--ground);transition:opacity .6s;text-align:center;padding:24px}
+@media(max-width:700px){#logo{width:88px;bottom:calc(132px + env(safe-area-inset-bottom,0px))}#note{bottom:calc(136px + env(safe-area-inset-bottom,0px))}}
+@media(max-width:560px){#map{width:124px}#info{max-width:calc(100vw - 32px - 140px)}#place{font-size:17px}.seg button{padding:0 12px;font-size:13px}}
+</style>
+</head><body>
+<canvas id="c" aria-label="Vista 360"></canvas>
+<div id="info" class="card"><h1 id="titulo">Recorrido 3D</h1><div id="place"></div><p id="hint">Arrastra para mirar · toca un círculo del piso para avanzar</p></div>
+<div id="map" class="card" title="Ver planta" hidden><div class="lab">Planta</div><div class="wrap"><img id="plan" alt="Planta"><svg id="mapsvg"></svg></div></div>
+<section id="p-plano" class="panel" hidden><div class="frame"><div id="planbox"><img id="planBig" alt="Planta, vista superior"></div></div><p class="cap" id="planCap">Vista superior sin techo · toca un punto para entrar</p></section>
+<div id="extras"></div>
+<div id="note"></div>
+<div id="bottom"><div id="stops" class="seg card"></div><div id="modes" class="seg card"></div></div>
+<svg id="logo" viewBox="0 0 1120 438" role="img" aria-label="Estudio Bianco"><path fill-rule="evenodd" d="M350 243L270 432L281 432L295 399L306 376L399 376L425 432L451 432L363 243ZM350 273L352 274L356 282L356 284L370 312L376 327L390 355L390 357L394 364L393 365L311 365L310 364L325 331L327 324L348 275ZM194 243L193 244L193 432L217 432L217 243ZM3 243L3 432L81 432L97 429L108 425L116 420L127 409L131 402L135 388L135 369L129 354L122 346L115 341L100 335L90 333L83 333L78 331L79 330L90 329L104 323L117 311L121 305L124 297L125 285L124 284L124 278L119 266L109 255L95 247L84 244L78 244L77 243ZM27 338L28 337L65 337L82 341L93 347L104 359L109 372L109 379L110 380L109 390L107 397L103 404L94 413L79 420L74 421L28 421L27 420ZM27 255L28 254L67 254L79 257L90 264L98 275L100 282L100 296L98 303L94 310L83 320L68 326L28 326L27 325ZM979 244L960 252L943 264L930 278L919 296L914 310L910 331L911 352L918 376L930 397L944 412L958 422L972 429L985 433L990 433L997 435L1024 435L1025 434L1038 433L1054 428L1068 421L1081 412L1093 400L1101 389L1108 376L1115 355L1116 340L1117 339L1116 325L1110 303L1103 289L1094 276L1083 265L1074 258L1056 248L1051 247L1048 245L1024 240L999 240ZM1003 251L1021 251L1022 252L1032 253L1052 262L1059 267L1072 280L1079 290L1088 311L1091 327L1091 348L1090 349L1089 360L1085 373L1076 390L1068 400L1054 412L1041 419L1023 424L1002 424L992 422L974 414L967 409L955 397L948 387L940 369L936 350L937 318L941 303L952 282L966 267L976 260L989 254ZM767 246L749 254L736 263L721 279L711 297L705 320L704 341L705 342L705 352L708 366L712 378L718 390L729 405L743 417L761 427L781 433L793 434L794 435L832 434L857 427L875 418L890 405L883 398L866 411L852 418L843 421L827 423L826 424L808 424L787 420L775 415L760 405L750 395L741 382L741 380L736 371L731 354L731 347L730 346L731 317L736 300L740 291L750 277L763 265L777 257L792 252L820 251L830 253L847 260L853 264L863 274L867 282L886 282L878 268L868 257L861 252L842 244L829 241L821 241L820 240L798 240L797 241L783 242ZM493 240L493 432L504 432L504 288L506 287L618 398L657 435L657 243L646 243L646 387L644 388ZM856 5L856 173L877 173L877 5ZM658 5L658 173L726 173L727 172L733 172L753 166L773 154L785 142L793 130L800 114L803 99L803 78L802 77L801 67L796 53L786 37L769 21L759 15L744 9L723 5ZM680 15L719 15L737 20L750 27L764 40L769 47L775 59L780 78L780 100L775 120L765 137L753 149L738 158L719 163L680 163L679 162L679 16ZM467 5L467 120L468 121L468 128L470 137L478 153L487 162L496 168L509 173L518 175L526 175L527 176L553 175L566 171L577 165L588 155L594 146L599 133L601 123L601 5L591 5L591 123L588 135L582 146L571 157L562 162L546 166L527 166L519 164L511 160L504 155L496 147L490 136L488 128L488 5ZM286 5L286 17L349 17L350 18L350 173L371 173L371 19L373 17L436 17L436 5ZM2 5L2 173L110 173L111 172L111 161L25 161L23 159L23 90L24 89L98 89L98 79L25 79L23 77L23 19L25 17L111 17L111 5ZM997 5L988 8L967 20L957 29L947 42L940 56L934 80L934 98L939 119L945 132L953 144L965 156L973 162L988 170L1001 174L1014 175L1015 176L1041 175L1060 170L1073 164L1086 155L1103 136L1111 121L1117 100L1117 78L1112 59L1105 45L1098 35L1086 23L1078 17L1063 9L1047 4L1034 3L1033 2L1015 2L1014 3L1007 3ZM1015 12L1040 13L1059 21L1072 31L1079 39L1088 54L1092 65L1095 81L1095 96L1094 97L1094 104L1092 113L1088 124L1079 139L1072 147L1059 157L1049 162L1034 166L1010 165L1000 162L986 154L977 146L968 134L962 122L957 103L957 93L956 92L957 75L962 56L968 44L972 38L986 24L1000 16ZM1015 12ZM181 3L167 7L161 10L154 15L146 24L143 30L140 41L140 51L142 60L147 69L155 77L164 83L182 91L193 94L213 102L227 111L234 118L238 127L239 139L237 147L233 154L222 162L208 166L185 166L170 162L162 157L155 150L152 145L149 135L149 131L134 131L134 138L139 150L144 157L152 164L161 169L172 173L181 175L188 175L189 176L214 175L228 171L238 166L249 156L255 146L258 135L258 122L256 113L251 104L237 91L218 81L186 70L172 63L165 58L158 49L157 35L161 26L167 20L176 15L187 12L206 12L217 15L223 18L232 27L235 33L236 39L251 39L251 35L245 23L236 14L226 8L218 5L202 2Z"/></svg>
+<div id="load">Cargando el recorrido…</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const carpeta=String(new URLSearchParams(location.search).get('d')||'');
+if(!/^[A-Za-z0-9_-]{6,80}$/.test(carpeta)){$('load').textContent='Este link de recorrido no es válido.';return;}
+// Las imágenes viven en el almacenamiento público de la app, en recorridos/<carpeta>/
+const BASE='https://iucjhzsnlotojvpyjcfo.supabase.co/storage/v1/object/public/'+encodeURIComponent('Imagenes app estudio bianco')+'/recorridos/'+carpeta+'/';
+const U=f=>BASE+encodeURIComponent(f);
+fetch(BASE+'recorrido.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw 0;return r.json()}).then(iniciar).catch(()=>{$('load').textContent='No se pudo cargar el recorrido. Intenta de nuevo en un momento.';});
+
+function iniciar(DATA){
+const P=DATA.puntos||[],PL=DATA.planta||null,PI=Math.PI,V3=THREE.Vector3,FOV=90;
+if(!P.length){$('load').textContent='Este recorrido todavía no tiene puntos.';return;}
+document.title=(DATA.titulo||'Recorrido 3D')+' · Estudio Bianco';
+$('titulo').textContent=DATA.titulo||'Recorrido 3D';
+$('note').textContent=DATA.nota||'Imagen referencial';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const cv=$('c');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputEncoding=THREE.sRGBEncoding;
+const S=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(FOV,1,0.01,200);cam.rotation.order='YXZ';
+
+/* panorámicas: dirección three (x,y,z) = SketchUp (X, Z, -Y) */
+const vs=`varying vec3 vD;void main(){vD=normalize((modelMatrix*vec4(position,1.)).xyz-cameraPosition);gl_Position=projectionMatrix*viewMatrix*modelMatrix*vec4(position,1.);}`;
+const fs=`uniform sampler2D map;uniform float op;varying vec3 vD;void main(){vec3 d=normalize(vD);float X=d.x,Y=-d.z,Z=d.y;float u=(atan(X,Y)+3.14159265)/6.2831853;float v=.5+asin(clamp(Z,-1.,1.))/3.14159265;gl_FragColor=vec4(texture2D(map,vec2(u,v)).rgb,op);}`;
+const mkSphere=()=>{const m=new THREE.ShaderMaterial({uniforms:{map:{value:null},op:{value:1}},vertexShader:vs,fragmentShader:fs,side:THREE.BackSide,transparent:true,depthWrite:false});const s=new THREE.Mesh(new THREE.SphereGeometry(50,60,40),m);s.renderOrder=-1;S.add(s);return s};
+const A=mkSphere(),B=mkSphere();B.visible=false;
+const TL=new THREE.TextureLoader();TL.setCrossOrigin('anonymous');const tex=[];
+P.forEach((p,i)=>{tex[i]=TL.load(U(p.pano),t=>{t.encoding=THREE.sRGBEncoding;t.anisotropy=R.capabilities.getMaxAnisotropy();t.minFilter=THREE.LinearFilter;t.generateMipmaps=false;t.needsUpdate=true;if(i===0)start()})});
+
+/* círculos en el piso (metros, relativos al ojo) */
+const EYE=1.55;
+const ringMat=new THREE.MeshBasicMaterial({color:'#fff',transparent:true,opacity:.95,depthTest:false});
+const discMat=new THREE.MeshBasicMaterial({color:'#fff',transparent:true,opacity:.22,depthTest:false});
+const mkRing=()=>{const g=new THREE.Group();g.add(new THREE.Mesh(new THREE.RingGeometry(.17,.22,48).rotateX(-PI/2),ringMat),new THREE.Mesh(new THREE.CircleGeometry(.17,48).rotateX(-PI/2),discMat));g.children.forEach(c=>c.renderOrder=2);S.add(g);return g};
+const rings=P.map(mkRing);
+const cursor=mkRing();cursor.scale.setScalar(1.1);cursor.visible=false;
+let cur=0,yaw=0,pitch=-0.05,fov=FOV,tw=null,mode='walk';
+const rel=(i,j)=>new V3((P[j].x-P[i].x)/100,-EYE,-(P[j].y-P[i].y)/100);
+function placeRings(){rings.forEach((r,j)=>{r.visible=j!==cur;r.position.copy(rel(cur,j))})}
+const yawOf=m=>Math.atan2(-(m||[0,1])[0],(m||[0,1])[1]);
+
+/* modos: Recorrer + Planta + Maqueta + extras (según el recorrido.json) */
+const panels={};
+const modos=[['walk','Recorrer']];
+if(PL&&PL.archivo){
+  modos.push(['plano','Planta']);panels.plano=$('p-plano');
+  $('plan').src=U(PL.archivo);$('planBig').src=U(PL.archivo);$('map').hidden=false;
+  if(PL.texto)$('planCap').textContent=PL.texto;
+}
+const ex=$('extras');
+if(DATA.maqueta&&DATA.maqueta.archivo){
+  ex.insertAdjacentHTML('beforeend','<section id="p-maqueta" class="panel" hidden><div class="frame"><img class="big" alt=""></div><p class="cap"></p></section>');
+  const s=$('p-maqueta');s.querySelector('img').src=U(DATA.maqueta.archivo);s.querySelector('.cap').textContent=DATA.maqueta.texto||'Maqueta';
+  modos.push(['maqueta','Maqueta']);panels.maqueta=s;
+}
+(DATA.extras||[]).forEach((x,k)=>{
+  const id='p-x'+k, vistas=x.vistas||[];if(!vistas.length)return;
+  ex.insertAdjacentHTML('beforeend','<section id="'+id+'" class="panel" hidden>'+(vistas.length>1?'<div class="seg card"></div>':'')+'<div class="frame"><img class="extra-img" alt=""></div><p class="cap"></p></section>');
+  const s=$(id),img=s.querySelector('img');img.src=U(vistas[0].archivo);s.querySelector('.cap').textContent=x.texto||x.nombre||'';
+  const seg=s.querySelector('.seg');
+  if(seg){vistas.forEach((v,i)=>{const b=document.createElement('button');b.textContent=v.nombre||('Vista '+(i+1));b.setAttribute('aria-pressed',i===0);b.onclick=()=>{img.src=U(v.archivo);seg.querySelectorAll('button').forEach(z=>z.setAttribute('aria-pressed',z===b))};seg.appendChild(b)})}
+  modos.push(['x'+k,x.nombre||'Detalle']);panels['x'+k]=s;
+});
+modos.forEach(([m,t])=>{const b=document.createElement('button');b.dataset.m=m;b.textContent=t;b.setAttribute('aria-pressed',m==='walk');b.onclick=()=>setMode(m);$('modes').appendChild(b)});
+if(modos.length<2)$('modes').hidden=true;
+
+/* planta chica y grande */
+const pct=p=>({l:(p.x-PL.xmin)/(PL.xmax-PL.xmin)*100,t:(PL.ymax-p.y)/(PL.ymax-PL.ymin)*100});
+const svg=$('mapsvg');
+function drawMap(){
+ if(!PL)return;const W=$('plan').clientWidth,H=$('plan').clientHeight;if(!W)return;
+ const px=x=>(x-PL.xmin)/(PL.xmax-PL.xmin)*W,py=y=>(PL.ymax-y)/(PL.ymax-PL.ymin)*H;
+ const c=P[cur],cx=px(c.x),cy=py(c.y),ang=Math.atan2(-Math.cos(yaw),-Math.sin(yaw)),half=Math.min(cam.fov*Math.max(cam.aspect,1),150)/2*PI/180,L=Math.max(26,W*.18);
+ const a1=ang-half,a2=ang+half;
+ svg.innerHTML=`<path d="M${cx} ${cy}L${cx+L*Math.cos(a1)} ${cy+L*Math.sin(a1)}A${L} ${L} 0 0 1 ${cx+L*Math.cos(a2)} ${cy+L*Math.sin(a2)}Z" fill="rgba(156,138,116,.35)" stroke="#9c8a74" stroke-width="1.2"/>`+
+ P.map((p,i)=>`<circle data-i="${i}" cx="${px(p.x)}" cy="${py(p.y)}" r="${i===cur?7:6}" fill="${i===cur?'#9c8a74':'#fff'}" stroke="${i===cur?'#fff':'#9c8a74'}" stroke-width="2.5" style="cursor:pointer"/>`).join('')}
+svg.addEventListener('click',e=>{const i=e.target.dataset&&e.target.dataset.i;if(i!=null){e.stopPropagation();go(+i,true)}});
+$('map').addEventListener('click',()=>{if(panels.plano)setMode('plano')});
+if(PL){
+ $('planbox').insertAdjacentHTML('beforeend',P.map((p,i)=>{const q=pct(p);return `<button class="pin" data-i="${i}" style="left:${q.l}%;top:${q.t}%"><i></i><span></span></button>`}).join(''));
+ $('planbox').querySelectorAll('.pin').forEach(b=>{b.querySelector('span').textContent=P[+b.dataset.i].nombre;b.onclick=()=>{const i=+b.dataset.i;setMode('walk');if(i!==cur)go(i,true)}});
+}
+function setMode(m){mode=m;Object.entries(panels).forEach(([k,el])=>el.hidden=k!==m);
+ const w=m==='walk';$('stops').hidden=!w||P.length<2;$('map').hidden=!w||!PL;$('info').hidden=!w;$('note').hidden=!w;
+ document.querySelectorAll('#modes button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.m===m))}
+
+/* puntos */
+$('stops').innerHTML=P.map((p,i)=>`<button data-i="${i}" aria-pressed="false"></button>`).join('');
+$('stops').querySelectorAll('button').forEach(b=>{b.textContent=P[+b.dataset.i].nombre;b.onclick=()=>go(+b.dataset.i,true)});
+if(P.length<2)$('stops').hidden=true;
+function ui(){$('place').textContent=P[cur].nombre||'';$('stops').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.i===cur))}
+
+/* moverse: acercarse al punto y fundido */
+const ease=k=>k<.5?4*k*k*k:1-(-2*k+2)**3/2;
+const wrap=a=>((a%(2*PI))+3*PI)%(2*PI)-PI;
+function go(i,turn){
+ if(tw||i===cur)return;cursor.visible=false;
+ const d=rel(cur,i),dirYaw=Math.atan2(-d.x,-d.z),y0=yaw,lookAt=y0+wrap(dirYaw-y0),target=turn?yawOf(P[i].mira):lookAt,yEnd=lookAt+wrap(target-lookAt);
+ B.material.uniforms.map.value=tex[i];B.material.uniforms.op.value=0;B.visible=true;
+ cur=i;ui();rings.forEach(r=>r.visible=false);
+ const t0=performance.now(),dur=matchMedia('(prefers-reduced-motion: reduce)').matches?1:1100;
+ tw=now=>{const k=ease(Math.min(1,(now-t0)/dur));
+  yaw=k<.5?y0+(lookAt-y0)*Math.min(1,k*2.2):lookAt+(yEnd-lookAt)*(k-.5)*2;
+  cam.fov=fov-24*Math.sin(k*PI);cam.updateProjectionMatrix();
+  B.material.uniforms.op.value=clamp((k-.25)/.5,0,1);
+  if(k>=1){A.material.uniforms.map.value=tex[i];B.visible=false;tw=null;cam.fov=fov;cam.updateProjectionMatrix();placeRings()}};
+}
+
+/* puntero */
+const ray=new THREE.Raycaster(),mv=new THREE.Vector2(),floor=new THREE.Plane(new V3(0,1,0),EYE),hit=new V3();
+function floorAt(e){const r=cv.getBoundingClientRect();mv.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);ray.setFromCamera(mv,cam);return ray.ray.intersectPlane(floor,hit)?hit.clone():null}
+function nearest(p){let best=-1,bd=1.6;P.forEach((s,j)=>{if(j===cur)return;const q=rel(cur,j),d=Math.hypot(q.x-p.x,q.z-p.z);if(d<bd){bd=d;best=j}});return best}
+let down=null;
+cv.addEventListener('pointerdown',e=>{down={lx:e.clientX,ly:e.clientY,m:0};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{
+ if(!down){if(e.pointerType==='touch'||tw)return;const p=floorAt(e);if(p&&p.length()<12&&nearest(p)>=0){cursor.position.copy(p);cursor.visible=true;cv.style.cursor='pointer'}else{cursor.visible=false;cv.style.cursor='grab'}return}
+ const dx=e.clientX-down.lx,dy=e.clientY-down.ly;down.lx=e.clientX;down.ly=e.clientY;down.m+=Math.abs(dx)+Math.abs(dy);
+ if(down.m<5)return;cursor.visible=false;cv.style.cursor='grabbing';const k=.0042*cam.fov/75;yaw+=dx*k;pitch=clamp(pitch+dy*k,-1.35,1.35)});
+cv.addEventListener('pointerup',e=>{if(down&&down.m<6){const p=floorAt(e);if(p){const j=nearest(p);if(j>=0)go(j,false)}}down=null;cv.style.cursor='grab'});
+cv.addEventListener('pointerleave',()=>cursor.visible=false);
+cv.addEventListener('wheel',e=>{e.preventDefault();if(tw)return;fov=clamp(fov*(1+e.deltaY*.001),35,105);cam.fov=fov;cam.updateProjectionMatrix()},{passive:false});
+addEventListener('keydown',e=>{if(mode!=='walk')return;if(e.key==='ArrowLeft')yaw+=.15;else if(e.key==='ArrowRight')yaw-=.15;else if(e.key==='ArrowUp'){const f=new V3(-Math.sin(yaw),0,-Math.cos(yaw));let b=-1,bs=.6;P.forEach((s,j)=>{if(j===cur)return;const q=rel(cur,j);q.y=0;const c=q.normalize().dot(f);if(c>bs){bs=c;b=j}});if(b>=0)go(b,false)}});
+
+function resize(){R.setSize(innerWidth,innerHeight,false);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();drawMap()}
+addEventListener('resize',resize);
+let lastMap='';
+function frame(now){requestAnimationFrame(frame);if(mode!=='walk')return;if(tw)tw(now);cam.rotation.set(pitch,yaw,0);R.render(S,cam);
+ const key=cur+'|'+yaw.toFixed(2)+'|'+cam.fov.toFixed(0);if(key!==lastMap){lastMap=key;drawMap()}}
+function start(){
+ yaw=yawOf(P[0].mira);A.material.uniforms.map.value=tex[0];placeRings();ui();resize();requestAnimationFrame(frame);
+ const ld=$('load');ld.style.opacity=0;setTimeout(()=>ld.remove(),700)}
+$('plan').addEventListener('load',drawMap);
+}
+})();
+</script>
+</body></html>

@@ -4901,7 +4901,7 @@ function renderGantt(){
       .then(function(data){
         // Base del guardado seguro: todos los registros que hay en la nube (aunque no se muestren)
         if(data){BASE_OK.logs[pid]=true;recordar('logs',pid,data.map(function(x){var r=logToRow(logFromRow(x),pid);if(window.__logsNoItemId)delete r.item_id;return r;}));}
-        if(data)data=data.filter(function(x){return x.category!=='lamina'&&x.category!=='render'&&x.category!=='cotizacion'&&x.category!=='visita'&&x.category!=='actividad'&&x.category!=='vistadoc';}); cb(data&&data.length?data.map(logFromRow):null); })
+        if(data)data=data.filter(function(x){return x.category!=='lamina'&&x.category!=='render'&&x.category!=='cotizacion'&&x.category!=='visita'&&x.category!=='actividad'&&x.category!=='vistadoc'&&x.category!=='recorrido';}); cb(data&&data.length?data.map(logFromRow):null); })
       .catch(function(){ cb(null); });
   };
   window.sbDeleteLog=function(pid,logId){
@@ -8729,9 +8729,45 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
       h+='<div class="nota" style="margin-top:14px;"><b>Link anterior (sin clave):</b> sigue funcionando para quien ya lo tiene. Cuando tu cliente use el link nuevo, desactívalo.<div class="lk" style="margin-top:6px;"><input readonly value="'+e(LA)+'" onclick="this.select()"><button class="btn" style="color:var(--dn);" onclick="portalDesactivar()">Desactivar</button></div></div>';
     }
     h+='<div id="portalIng" class="nota" style="color:var(--tx2);">Cargando ingresos…</div>';
+    h+='<div id="portalObra" style="margin-top:18px;padding-top:14px;border-top:1px solid var(--bd);"></div>';
     bx.innerHTML=h;
     pintarIngresos(pid);
+    pintarObra(pid);
   }
+  // ── PORTAL DE OBRA (02-12-2026): un link con clave por contratista o mueblista. Solo ven planos, renders y recorrido 3D.
+  // Tabla portal_obra (solo la administradora); la clave se guarda cifrada con portal_obra_guardar y se muestra una sola vez.
+  var obraClaro={};
+  function pintarObra(pid){
+    var box=document.getElementById('portalObra'); if(!box)return;
+    fetch(SB+'/rest/v1/portal_obra?select=id,nombre,slug,activo,pin&project_id=eq.'+encodeURIComponent(pid)+'&order=id',{headers:H}).then(function(r){return r.ok?r.json():[];}).then(function(a){
+      var h='<h3 style="margin:0 0 4px;">Portal de obra · contratistas y mueblistas</h3><p style="margin:0 0 10px;font-size:12.5px;color:var(--tx2);">Cada uno tiene su propio link y clave. Solo ven planos, renders y el recorrido 3D: nada de listado, cotizaciones, precios ni comentarios del cliente.</p>';
+      h+=(a||[]).filter(function(x){return x.activo;}).map(function(x){var L=BASE_CLIENTES+'/'+x.slug,cl=obraClaro[x.slug];
+        return '<div style="border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-bottom:8px;"><b>'+e(x.nombre||'Contratista')+'</b><div class="lk" style="margin-top:6px;"><input readonly value="'+e(L)+'" onclick="this.select()"><button class="btn" onclick="portalObraCopiar(\''+e(x.slug)+'\',\''+e(x.nombre||'').replace(/'/g,'')+'\')">Copiar mensaje</button></div>'
+          +'<div style="font-size:12px;margin-top:6px;">'+(cl?'Clave: <b>'+e(cl)+'</b> <span style="color:#8C2F39;">anótala ahora, no se vuelve a mostrar</span>':'Clave: <b>••••</b> guardada cifrada')+' · <a href="#" onclick="portalObraClave('+x.id+',\''+e(x.slug)+'\',\''+e(x.nombre||'').replace(/'/g,'')+'\');return false;">nueva clave</a> · <a href="'+e(L)+'" target="_blank">ver ↗</a> · <a href="#" style="color:var(--dn);" onclick="portalObraQuitar('+x.id+');return false;">desactivar</a></div></div>';}).join('');
+      h+='<div class="lk" style="margin-top:6px;"><input id="obNom" placeholder="Nombre del contratista o mueblista (ej. Estudio Tarugo)"><button class="btn prim" onclick="portalObraCrear()">+ Crear link</button></div>';
+      box.innerHTML=h;
+    }).catch(function(){box.innerHTML='<p style="font-size:12px;color:var(--tx3);">No se pudo cargar el portal de obra.</p>';});
+  }
+  function guardarObra(pid,nombre,slug,pin){return fetch(SB+'/rest/v1/rpc/portal_obra_guardar',{method:'POST',headers:H,body:JSON.stringify({p_project_id:pid,p_nombre:nombre,p_slug:slug,p_pin:pin})}).then(function(r){if(r.ok)return;return r.text().then(function(t){return Promise.reject(t);});});}
+  window.portalObraCrear=function(){
+    var pid=currentProjId, nom=(document.getElementById('obNom').value||'').trim(); if(nom.length<2){alert('Escribe el nombre del contratista o mueblista.');return;}
+    var base=slugDe(proyNombre()).split('-').slice(0,3).join('-'), slug=('obra-'+base+'-'+slugDe(nom)).slice(0,60).replace(/-+$/,''), pin=pinNuevo();
+    guardarObra(pid,nom,slug,pin).then(function(){obraClaro[slug]=pin;pintarObra(pid);tst('✓ Link de obra creado');}).catch(function(){alert('No se pudo crear el link de obra. Intenta de nuevo.');});
+  };
+  window.portalObraClave=function(id,slug,nom){
+    if(!confirm('¿Crear una clave nueva para '+nom+'? La anterior deja de servir.'))return;
+    var pid=currentProjId, pin=pinNuevo();
+    guardarObra(pid,nom,slug,pin).then(function(){obraClaro[slug]=pin;pintarObra(pid);tst('✓ Clave nueva');}).catch(function(){alert('No se pudo cambiar la clave.');});
+  };
+  window.portalObraQuitar=function(id){
+    if(!confirm('¿Desactivar este link de obra? Esa persona ya no podrá entrar.'))return;
+    fetch(SB+'/rest/v1/portal_obra?id=eq.'+id,{method:'PATCH',headers:Object.assign({},H,{Prefer:'return=minimal'}),body:JSON.stringify({activo:false,updated_at:new Date().toISOString()})}).then(function(){pintarObra(currentProjId);tst('Link de obra desactivado');});
+  };
+  window.portalObraCopiar=function(slug,nom){
+    var cl=obraClaro[slug]; if(!cl){alert('La clave guardada no se puede volver a ver. Toca "nueva clave" y envía esa.');return;}
+    var txt='Hola'+(nom?' '+nom:'')+', este es el portal de obra del proyecto '+proyNombre()+' de Estudio Bianco, con los planos, renders y el recorrido 3D: '+BASE_CLIENTES+'/'+slug+'\nClave: '+cl;
+    try{navigator.clipboard.writeText(txt).then(function(){tst('✓ Mensaje copiado, pégalo en WhatsApp');});}catch(x){prompt('Copia este mensaje:',txt);}
+  };
   window.portalCrearSlug=function(){
     var pid=currentProjId, sl=slugDe(document.getElementById('plSlug').value), pin=(document.getElementById('plPin').value||'').replace(/\D/g,'');
     if(sl.length<3){alert('El nombre del link debe tener al menos 3 letras o números.');return;}
@@ -9165,7 +9201,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
   function cargar(cb){
     var pid=currentProjId; if(!pid)return;
     Promise.all([
-      fetch(SB+'/rest/v1/logs?select=*&project_id=eq.'+encodeURIComponent(pid)+'&category=in.(lamina,render,cotizacion)&order=id',{headers:H}).then(function(r){return r.ok?r.json():[];}),
+      fetch(SB+'/rest/v1/logs?select=*&project_id=eq.'+encodeURIComponent(pid)+'&category=in.(lamina,render,cotizacion,recorrido)&order=id',{headers:H}).then(function(r){return r.ok?r.json():[];}),
       fetch(SB+'/rest/v1/logs?select=id,date,title,description,responsible,extra&project_id=eq.'+encodeURIComponent(pid)+'&category=eq.cliente&order=id.desc&limit=300',{headers:H}).then(function(r){return r.ok?r.json():[];}),
       fetch(SB+'/rest/v1/projects?select=portada&id=eq.'+encodeURIComponent(pid),{headers:H}).then(function(r){return r.ok?r.json():[];}),
       // Vistas de cada documento (02-12-2026): solo la administradora las puede leer (la base se las niega al equipo)
@@ -9202,8 +9238,35 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
       if(!arr.length){h+='<div class="lm-empty">Aún no hay '+(cat==='lamina'?'láminas':cat==='render'?'renders':'cotizaciones')+'. Sube '+(cat==='lamina'?'plantas, elevaciones o detalles de muebles a medida':cat==='render'?'imágenes de concepto, looks o renders':'los PDF de cotizaciones que te enviaron los proveedores (cortinas, muebles, obra…)')+'.</div>';return;}
       h+='<div class="lm-grid">'+arr.map(tarjeta).join('')+'</div>';
     });
+    // RECORRIDO 3D (02-12-2026): la carpeta que arma Claude (recorrido.json + panorámicas + planta…) se sube aquí;
+    // el cliente lo ve en la pestaña "Recorrido 3D" de su portal y el contratista en el portal de obra
+    var rec=docs.filter(function(d){return d.category==='recorrido';});
+    h+='<div class="lm-sec"><h2>Recorrido 3D</h2><span style="display:flex;gap:6px;"><label class="btn prim" style="cursor:pointer;" title="Elige todos los archivos de la carpeta del recorrido (incluye recorrido.json)">+ Subir recorrido<input type="file" multiple accept=".json,image/*" style="display:none;" onchange="lmRecorrido(this)"></label></span></div>';
+    h+=rec.length?'<div class="lm-grid">'+rec.map(function(d){var x=ex(d);return '<div class="lm-card'+(x.oculto?' oculto':'')+'"><div class="lm-th" onclick="window.open(\''+e(x.url)+'\',\'_blank\',\'noopener\')"><div class="pdf"><b>3D</b>Abrir recorrido</div></div><div class="lm-bd"><div class="lm-t">'+e(d.title||'Recorrido 3D')+'</div><div class="lm-m">'+e(d.date||'')+(x.oculto?' · <b>oculto al cliente</b>':'')+'</div>'
+      +((typeof appMode!=='undefined'&&appMode==='admin')?(function(){var v=vistas[String(d.id)]||{c:0,e:0,ult:''};return '<div class="lm-m">👁 Cliente: <b>'+v.c+'</b></div>';})():'')
+      +'<div class="lm-acts"><button onclick="lmEditar('+d.id+')">Editar nombre</button><button onclick="lmOcultar('+d.id+')">'+(x.oculto?'Mostrar al cliente':'Ocultar')+'</button><button onclick="lmBorrar('+d.id+')" style="color:var(--dn);">Borrar</button></div></div></div>';}).join('')+'</div>'
+      :'<div class="lm-empty">Aún no hay recorrido 3D. Cuando Claude te arme uno, sube aquí todos los archivos de su carpeta.</div>';
     b.innerHTML=h;
   }
+  window.lmRecorrido=function(input){
+    var fs=[].slice.call(input.files||[]); input.value=''; if(!fs.length)return;
+    var js=fs.filter(function(f){return /^recorrido\.json$/i.test(f.name);})[0];
+    if(!js){alert('Falta el archivo recorrido.json: elige todos los archivos de la carpeta del recorrido.');return;}
+    var carpeta=currentProjId+'-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+    var i=0, titulo='Recorrido 3D'; tst('Subiendo el recorrido ('+fs.length+' archivos)…');
+    js.text().then(function(t){try{titulo=JSON.parse(t).titulo||titulo;}catch(x){}}).then(function(){
+      (function sig(){
+        if(i>=fs.length){
+          var d={id:Date.now()*10+Math.floor(Math.random()*10),category:'recorrido',date:hoy(),title:titulo,description:'',status:'',extra:{url:location.origin+'/recorrido.html?d='+carpeta,carpeta:carpeta,mime:'text/html',versiones:[],oculto:false}};
+          guardar(d).then(function(){docs.push(d);pintar();tst('✓ Recorrido subido');}).catch(function(){alert('No se pudo guardar el recorrido.');});
+          return;
+        }
+        var f=fs[i++];
+        fetch(SB+'/storage/v1/object/'+encodeURIComponent(BUCKET)+'/recorridos/'+carpeta+'/'+encodeURIComponent(f.name),{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':f.type||(/\.json$/i.test(f.name)?'application/json':'image/jpeg'),'x-upsert':'true'},body:f})
+        .then(function(r){if(!r.ok)throw 0;sig();}).catch(function(){alert('No se pudo subir '+f.name+'. Intenta de nuevo.');});
+      })();
+    });
+  };
   function tarjeta(d){
     var x=ex(d), st=d.status||'', cls=st.split(' ')[0]||'Por', n=(x.versiones||[]).length+1;
     var cs=coms.filter(function(c){return +c.extra.docId===+d.id;}).slice(0,3);

@@ -302,6 +302,15 @@ body.pn-open #flot{display:none!important;}
 #visor.claro{background:rgba(239,233,222,.97);}
 #visor.claro .vbar,#visor.claro .vbar a{color:#5E5A52;}
 #visor.claro iframe{box-shadow:0 10px 30px -14px rgba(60,50,35,.4);}
+/* Recorrido 3D dentro del portal */
+.rec{background:var(--card);border-radius:var(--r);box-shadow:var(--sh);overflow:hidden;margin-bottom:16px;}
+.rec-h{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 18px;}
+.rec-h b{font:500 15px var(--fd);}
+.rec-h a{font-size:13px;}
+.rec iframe{display:block;width:100%;height:min(72vh,680px);border:0;background:#d9d4cc;}
+@media (max-width:640px){.rec iframe{height:62vh;}}
+/* Portal de obra: solo para mirar (sin aprobar ni comentar) */
+body.ob .g-ab,body.ob .g-cm,body.ob #flot{display:none!important;}
 /* Agenda proveedores: logo a la izquierda */
 .pv-logo{width:40px;height:40px;border-radius:10px;background:var(--card2);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;flex-shrink:0;overflow:hidden;position:relative;}
 .pv-logo em{font:500 13px/1 var(--fd);font-style:normal;color:var(--ink2);}
@@ -626,7 +635,7 @@ html{overflow-x:clip;}
   var D=null, filtro='', agrupar='esp', pend=null;
   // Siempre parte viendo por espacio (no se recuerda la vista por categoría)
   try{localStorage.removeItem('ebc_agrupar');}catch(e){}
-  var vista='compras'; try{var _v=localStorage.getItem('ebc_vista');if(['prov','lamina','render','cotizacion','avance','pagos'].indexOf(_v)>=0)vista=_v;}catch(e){}
+  var vista='compras'; try{var _v=localStorage.getItem('ebc_vista');if(['prov','lamina','render','cotizacion','avance','pagos','recorrido'].indexOf(_v)>=0)vista=_v;}catch(e){}
   function e(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   function m(n){return '$'+Math.round(n).toLocaleString('es-CL');}
   function fuera(it){return it.grupo&&!it.elegida;}
@@ -650,7 +659,9 @@ html{overflow-x:clip;}
       }
       if(x.j&&(x.j.pin||x.j.bloqueado)){if(PIN&&x.j.pin){PIN='';try{localStorage.removeItem('ebc_pin_'+S);}catch(e){}}pedirClave(x.j.error||'',!!x.j.bloqueado);return;}
       if(!x.ok||!x.j.ok){mensaje('No pudimos abrir el proyecto',x.j.error||'Intenta de nuevo en un momento.');return;}
-      D=normalizar(x.j);if(miNombre()){pintar();registrarVisita();}else bienvenida();})
+      D=normalizar(x.j);
+      if(D.obra){document.body.classList.add('ob');pintar();registrarVisita();return;} // portal de obra: sin pedir nombre
+      if(miNombre()){pintar();registrarVisita();}else bienvenida();})
     .catch(function(){mensaje('Sin conexión','Revisa tu internet e intenta de nuevo.');});
   }
   // Clave de 4 números (solo en el link con nombre). Se recuerda en este equipo.
@@ -688,6 +699,7 @@ html{overflow-x:clip;}
   function registrarVisita(){
     var k='ebc_vis_'+(K||S); try{if(sessionStorage.getItem(k))return;sessionStorage.setItem(k,'1');}catch(x){}
     post({accion:'visita',nombre:miNombre()}).catch(function(){});
+    if(D&&D.obra)return; // el portal de obra no muestra el aviso de novedades del cliente
     setTimeout(avisoAlEntrar,700);
   }
   // ── Novedades desde la última visita (se recuerda en este equipo) ──
@@ -848,20 +860,28 @@ html{overflow-x:clip;}
       +'<div class="portada ancha">'+(foto?'<img src="'+e(foto.url)+'" alt="">':'')+'<div class="velo"></div><div class="texto"><h1>'+e(D.proyecto.nombre)+'</h1>'+(D.proyecto.cliente||D.proyecto.direccion?'<span class="cli">'+[D.proyecto.cliente,D.proyecto.direccion].filter(Boolean).map(e).join(' · ')+'</span>':'')+'</div></div>';
     var nom=miNombre();
     if(EQ)h+='<div class="eq-banda"><b>VER LINK CLIENTES · VISTA EQUIPO</b><span>Así ve '+e(D.proyecto.cliente||'el cliente')+' su portal. Solo para el equipo de Estudio Bianco: no compartir. Para responder comentarios, usa la app.</span></div>';
-    if(!EQ)h+='<div class="hola"><h2>Hola'+(nom?', '+e(nom.split(' ')[0]):'')+'</h2>'+(nom?'<span>Respondes como '+e(nom)+' · <a href="#" onclick="ebCambiarNombre();return false;">cambiar</a></span>':'')+'</div>';
+    if(D.obra)h+='<div class="eq-banda"><b>PORTAL DE OBRA'+(D.obra.nombre?' · '+e(D.obra.nombre).toUpperCase():'')+'</b><span>Planos, renders y recorrido 3D del proyecto. Solo para consultar; por favor no lo compartas. Ante cualquier duda, escríbenos.</span></div>';
+    if(!EQ&&!D.obra)h+='<div class="hola"><h2>Hola'+(nom?', '+e(nom.split(' ')[0]):'')+'</h2>'+(nom?'<span>Respondes como '+e(nom)+' · <a href="#" onclick="ebCambiarNombre();return false;">cambiar</a></span>':'')+'</div>';
     // Punto rojo en la pestaña donde hay algo nuevo para el cliente
     var nv=novedades();
     function tab(v,t,n){var dot=(v==='compras'&&(nv.resp||nv.porRev))||(v==='lamina'&&(nv.lam||nv.ren))||(v==='avance'&&(nv.etapa||nv.reunion));return '<button class="'+(vista===v?'on':'')+'" onclick="ebV(\''+v+'\')">'+t+(n!=null?' <i>'+n+'</i>':'')+(dot&&vista!==v&&!tabVisto[v]?'<span class="tab-dot" title="Hay novedades"></span>':'')+'</button>';}
     // Planos, láminas, looks y renders van juntos en una sola pestaña
     if(vista==='render')vista='lamina';
     if(vista==='lamina'&&!nLam&&!nRen)vista='compras';
-    h+='<div class="tabs">'+tab('compras','Listado de compras')+(conPagos?tab('pagos','Pagos'):'')+(D.seguimiento?tab('avance','Cómo va tu proyecto'):'')+(nLam||nRen?tab('lamina','Planos y renders',nLam+nRen):'')+(nCot?tab('cotizacion','Cotizaciones',nCot):'')+(nProv?tab('prov','Agenda proveedores',nProv):'')+'</div>';
+    // Recorrido 3D (02-12-2026) y portal de obra: contratistas y mueblistas solo ven planos, renders y recorrido
+    var nRec=docs.filter(function(d){return d.tipo==='recorrido';}).length, OB=!!D.obra;
+    if(vista==='recorrido'&&!nRec)vista='compras';
+    if(OB&&['lamina','recorrido'].indexOf(vista)<0)vista=(nLam||nRen)?'lamina':(nRec?'recorrido':'lamina');
+    h+=OB?'<div class="tabs">'+(nLam||nRen?tab('lamina','Planos y renders',nLam+nRen):'')+(nRec?tab('recorrido','Recorrido 3D'):'')+'</div>'
+      :'<div class="tabs">'+tab('compras','Listado de compras')+(conPagos?tab('pagos','Pagos'):'')+(D.seguimiento?tab('avance','Cómo va tu proyecto'):'')+(nLam||nRen?tab('lamina','Planos y renders',nLam+nRen):'')+(nRec?tab('recorrido','Recorrido 3D'):'')+(nCot?tab('cotizacion','Cotizaciones',nCot):'')+(nProv?tab('prov','Agenda proveedores',nProv):'')+'</div>';
     var pie='<footer><b>Estudio Bianco®</b> · Plataforma de gestión de proyectos de diseño y desarrollo exclusivo de Estudio Bianco.<br>Estudio Bianco es una marca registrada. Este contenido es confidencial y de uso exclusivo del cliente; prohibida su reproducción total o parcial.</footer>';
     if(vista==='pagos'){h+=htmlPagos(total,pagado)+pie;document.getElementById('app').innerHTML=h;barra(false);return;}
     if(vista==='avance'){h+=htmlAvance()+pie;document.getElementById('app').innerHTML=h;barra(false);return;}
     if(vista==='prov'){h+=htmlProveedores()+pie;document.getElementById('app').innerHTML=h;barra(false);return;}
     if(vista==='lamina'){h+=(nLam?(nRen?'<h2 class="sec-t" style="margin-top:4px;">Planos y láminas</h2>':'')+htmlDocs('lamina'):'')+(nRen?(nLam?'<h2 class="sec-t" style="margin-top:26px;">Looks y renders</h2>':'')+htmlDocs('render'):'')+pie;document.getElementById('app').innerHTML=h;barra(false);return;}
     if(vista==='cotizacion'){h+=htmlDocs(vista)+pie;document.getElementById('app').innerHTML=h;barra(false);return;}
+    if(vista==='recorrido'){h+=htmlRecorrido()+pie;document.getElementById('app').innerHTML=h;barra(false);return;}
+    if(OB){h+='<p class="sub" style="margin:10px 6px;">Aún no hay planos ni recorrido para este proyecto.</p>'+pie;document.getElementById('app').innerHTML=h;barra(false);return;}
     h+='<div class="intro"><div class="imp"><b>Ojo</b>Este listado puede estar incompleto: se va ajustando según nuestras reuniones. Aun así, es una aproximación fiel al presupuesto total.</div></div>';
     var revisados=its.length-(cuenta['Por revisar']||0), pct=its.length?Math.round(revisados/its.length*100):0;
     // Igual que la app de Ankel y la pestaña Pagos: compras + honorarios del estudio (12-11-2026)
@@ -935,6 +955,14 @@ html{overflow-x:clip;}
         +'<button class="g-cm" onclick="ebR('+d.id+',\'Cambios solicitados\',1)">💬 Pedir cambios / comentar</button></div></div>';
     });
     return h+'</div>';
+  }
+  // Recorrido 3D: el visor del estudio dentro del portal, con botón a pantalla completa (02-12-2026)
+  var recVisto={};
+  function htmlRecorrido(){
+    var arr=(D.documentos||[]).filter(function(d){return d.tipo==='recorrido';});
+    arr.forEach(function(d){if(recVisto[d.id]||EQ)return;recVisto[d.id]=1;try{post({accion:'vistadoc',docId:d.id,nombre:miNombre()}).catch(function(){});}catch(x){}});
+    return '<p class="sub" style="margin:0 0 14px;">Recorre el espacio: arrastra para mirar alrededor y toca los círculos del piso para avanzar. Las imágenes son referenciales del modelo 3D.</p>'
+      +arr.map(function(d){return '<div class="rec"><div class="rec-h"><b>'+e(d.titulo||'Recorrido 3D')+'</b><a href="'+e(d.url)+'" target="_blank" rel="noopener">Pantalla completa ↗</a></div><iframe src="'+e(d.url)+'" title="'+e(d.titulo||'Recorrido 3D')+'" allow="fullscreen" loading="lazy"></iframe></div>';}).join('');
   }
   // Lo que se ve bajo la imagen en grande: nota del estudio, versiones anteriores y comentarios
   function infoDoc(d){
@@ -1263,7 +1291,7 @@ html{overflow-x:clip;}
   }
   window.ebF=function(f){filtro=f;pintar();};
   window.ebA=function(a){agrupar=a;pintar();};
-  function miNombre(){if(EQ)return (D&&D.quien)||'equipo';try{return localStorage.getItem('ebc_nombre')||'';}catch(x){return '';}}
+  function miNombre(){if(EQ)return (D&&D.quien)||'equipo';if(D&&D.obra)return D.obra.nombre||'Contratista';try{return localStorage.getItem('ebc_nombre')||'';}catch(x){return '';}}
   function nombrePara(fn){var n=miNombre();if(n){fn(n);return;}abrirModal('nombre',null,'',fn);}
   window.ebCambiarNombre=function(){abrirModal('nombre',null,'',function(){pintar();});};
   function post(cuerpo){return fetch('/api/cliente',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign(cred(),cuerpo))}).then(function(r){return r.json();});}
