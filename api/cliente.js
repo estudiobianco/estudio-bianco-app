@@ -326,18 +326,19 @@ async function visita(p, nombre, req, res, esObra) {
 
 // El cliente abrió una lámina, render o cotización: queda un registro (category 'vistadoc', solo lo ve la
 // administradora). Si la misma persona abre el mismo documento antes de 10 minutos, no se cuenta de nuevo. (02-12-2026)
-async function vistaDoc(p, b, res) {
-  const docId = +b.docId, nombre = limpio(b.nombre, 80) || 'Cliente';
+async function vistaDoc(p, b, res, obra) {
+  // Con link de proveedor (portal de obra) el nombre sale del link, no de lo que mande el navegador
+  const docId = +b.docId, nombre = obra ? (obra.nombre || 'Contratista') : (limpio(b.nombre, 80) || 'Cliente'), quien = obra ? 'obra' : 'cliente';
   if (!(docId > 0)) return res.status(400).json({ ok: false });
-  const d = await sb('logs?select=id&project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + docId + '&category=in.(lamina,render,cotizacion,recorrido)&limit=1');
+  const d = await sb('logs?select=id&project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + docId + '&category=in.(' + (obra ? 'lamina,render,recorrido' : 'lamina,render,cotizacion,recorrido') + ')&limit=1');
   if (!d || !d[0]) return res.status(404).json({ ok: false });
   const ult = await sb('logs?select=extra&project_id=eq.' + encodeURIComponent(p.id) + '&category=eq.vistadoc&responsible=eq.' + encodeURIComponent(nombre) + '&order=id.desc&limit=5');
-  const reciente = (ult || []).some(l => { let x = {}; try { x = JSON.parse(l.extra || '{}'); } catch (e) {} return +x.docId === docId && x.at && Date.now() - Date.parse(x.at) < 10 * 60 * 1000; });
+  const reciente = (ult || []).some(l => { let x = {}; try { x = JSON.parse(l.extra || '{}'); } catch (e) {} return +x.docId === docId && (x.quien || 'cliente') === quien && x.at && Date.now() - Date.parse(x.at) < 10 * 60 * 1000; });
   if (reciente) return res.status(200).json({ ok: true, repetida: true });
   await sb('logs', { method: 'POST', headers: H({ Prefer: 'return=minimal' }), body: JSON.stringify({
     id: Date.now() * 10 + Math.floor(Math.random() * 10), project_id: p.id, date: hoySantiago(), type: 'Nota general', title: 'Vio un documento', description: '',
     commits: '', responsible: nombre, due_date: '', status: 'Completada', amount: 0, category: 'vistadoc', item_id: null,
-    extra: JSON.stringify({ docId: docId, quien: 'cliente', at: new Date().toISOString() })
+    extra: JSON.stringify({ docId: docId, quien: quien, at: new Date().toISOString() })
   }) });
   return res.status(200).json({ ok: true });
 }
@@ -439,7 +440,7 @@ module.exports = async function handler(req, res) {
       if (!a.p) return negar(res, a);
       const p = a.p;
       if (b.accion === 'visita') return await visita(p, limpio(b.nombre, 80), req, res, !!a.obra);
-      if (b.accion === 'vistadoc') return await vistaDoc(p, b, res);
+      if (b.accion === 'vistadoc') return await vistaDoc(p, b, res, a.obra);
       // El portal de obra es solo para mirar: no aprueba, no comenta, no registra compras
       if (a.obra) return res.status(403).json({ ok: false, error: 'Este portal es solo para consultar.' });
       if (b.accion === 'fin') return await terminar(p, limpio(b.nombre, 80) || 'Cliente', res);
