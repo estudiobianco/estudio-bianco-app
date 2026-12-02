@@ -849,7 +849,8 @@ html{overflow-x:clip;}
     var porCotizar=its.some(function(it){return !fuera(it)&&!(+it.precio>0);});
     document.title=(D.proyecto.nombre||'Tu proyecto')+' · Estudio Bianco';
     var docs=D.documentos||[], nLam=docs.filter(function(d){return d.tipo==='lamina';}).length, nRen=docs.filter(function(d){return d.tipo==='render';}).length, nCot=docs.filter(function(d){return d.tipo==='cotizacion';}).length, nProv=(D.proveedores||[]).length;
-    if((vista==='lamina'&&!nLam)||(vista==='render'&&!nRen)||(vista==='cotizacion'&&!nCot)||(vista==='prov'&&!nProv))vista='compras';
+    // "Planos y renders" es una sola pestaña: se abre si hay láminas O renders (antes exigía láminas y no abría con solo renders)
+    if(((vista==='lamina'||vista==='render')&&!nLam&&!nRen)||(vista==='cotizacion'&&!nCot)||(vista==='prov'&&!nProv))vista='compras';
     if(vista==='avance'&&!D.seguimiento)vista='compras';
     var conPagos=!EQ&&hayPagos(); if(vista==='pagos'&&!conPagos)vista='compras';
     // Cabecera calma: logo chico y portada con el último render del proyecto (como la pantalla "Proyecto" de la app)
