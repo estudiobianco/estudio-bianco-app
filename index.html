@@ -1779,7 +1779,7 @@ function rCKPI(){
   // Saldo real pendiente = presupuesto - todo lo que se ha pagado (cuotas + transferencias)
   const saldo = Math.max(0, tot - desemb);
   const pct = tot>0 ? Math.min(100, Math.round(desemb/tot*100)) : 0;
-  var kpiEl=document.getElementById('comprasKPI');if(!kpiEl)return;if(appMode!=='admin'){kpiEl.innerHTML='';kpiEl.style.display='none';return;}kpiEl.style.display='';
+  var kpiEl=document.getElementById('comprasKPI');if(!kpiEl)return;if(appMode!=='admin'){var _eq=typeof kpiEquipo==='function'?kpiEquipo():'';kpiEl.innerHTML=_eq;kpiEl.style.display=_eq?'':'none';return;}kpiEl.style.display='';
   document.getElementById('comprasKPI').innerHTML=`
     <div class="kc" style="border-left:3px solid var(--tx2);">
       <div class="kl">Presupuesto</div>
@@ -8961,14 +8961,56 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
   function hora(d){return d.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'America/Santiago'});}
   function durTxt(min){return min<60?min+' min':Math.floor(min/60)+' h'+(min%60?' '+(min%60)+' min':'');}
   function cargarStats(){
-    var pid=currentProjId; if(!pid||!esAdm())return;
-    var q=function(cat,lim){return fetch(SB+'/rest/v1/logs?select=id,date,responsible,extra&project_id=eq.'+encodeURIComponent(pid)+'&category=eq.'+cat+'&order=id.desc&limit='+lim,{headers:H}).then(function(r){return r.ok?r.json():[];});};
-    Promise.all([q('visita',500),q('actividad',300)]).then(function(x){
-      stats[pid]={visitas:(x[0]||[]).filter(function(l){return !exDe(l).obra;}),act:x[1].map(function(l){l.x=exDe(l);return l;})}; // sin las entradas de proveedores (portal de obra)
+    var pid=currentProjId; if(!pid)return;
+    var q=function(cat,lim){return fetch(SB+'/rest/v1/logs?select=id,date,responsible,extra&project_id=eq.'+encodeURIComponent(pid)+'&category=eq.'+cat+'&order=id.desc&limit='+lim,{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];});};
+    // 03-12-2026: también los proveedores (portal de obra): entradas, documentos vistos y, para la admin, quiénes tienen link.
+    // Javiera ve las tarjetas "Portal del cliente" y "Proveedores" (la base le deja leer visitas y vistas desde el 03-12)
+    Promise.all([q('visita',500),esAdm()?q('actividad',300):Promise.resolve([]),q('vistadoc',1000),
+      fetch(SB+'/rest/v1/logs?select=id,title,category&project_id=eq.'+encodeURIComponent(pid)+'&category=in.(lamina,render,cotizacion,recorrido)&limit=1000',{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];}),
+      esAdm()?fetch(SB+'/rest/v1/portal_obra?select=nombre&project_id=eq.'+encodeURIComponent(pid)+'&activo=eq.true&order=id',{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];}):Promise.resolve([])
+    ]).then(function(x){
+      stats[pid]={visitas:(x[0]||[]).filter(function(l){return !exDe(l).obra;}),act:(x[1]||[]).map(function(l){l.x=exDe(l);return l;}),prov:provResumen(x[0]||[],x[2]||[],x[3]||[],x[4]||[])}; // visitas: sin las entradas de proveedores (portal de obra)
       if(pid===currentProjId){repintarKPI();if(panelVista==='act'&&document.getElementById('ebPanel').classList.contains('open'))window.ebActividad();}
     }).catch(function(){});
   }
-  function repintarKPI(){try{if(!esAdm())montar();}catch(x){}var el=document.getElementById('kpiAdminExtra');if(el)el.innerHTML=tarjetas();}
+  function repintarKPI(){try{if(!esAdm())montar();}catch(x){}var el=document.getElementById('kpiAdminExtra');if(el)el.innerHTML=tarjetas();else if(!esAdm()){try{rCKPI();}catch(z){}}}
+  // Proveedores (portal de obra): por cada uno, entradas y documentos vistos. Los registros del 02-12 anotaban al proveedor
+  // como 'cliente' en las vistas: se reconocen por el nombre con que entró por su link de obra.
+  var TIPO_D={lamina:'Plano',render:'Render',cotizacion:'Cotización',recorrido:'Recorrido 3D'};
+  function provResumen(vis,vds,docs,obras){
+    var P={}, orden=[], dm={};
+    docs.forEach(function(d){dm[d.id]=d;});
+    var alta=function(n){var k=String(n||'Proveedor').trim().toLowerCase();if(!P[k]){P[k]={nom:String(n||'Proveedor').trim(),ent:[],docs:{},ult:''};orden.push(k);}return P[k];};
+    obras.forEach(function(o){alta(o.nombre||'Contratista');});
+    vis.forEach(function(l){var x=exDe(l);if(!x.obra)return;var p=alta(l.responsible);p.ent.push(x.at||'');if((x.at||'')>p.ult)p.ult=x.at||'';});
+    vds.forEach(function(l){var x=exDe(l);if(x.quien==='estudio')return;var k=String(l.responsible||'').trim().toLowerCase();if(x.quien!=='obra'&&!P[k])return;var p=alta(l.responsible),d=dm[x.docId];if(!d)return;
+      var r=p.docs[d.id]=p.docs[d.id]||{t:d.title||TIPO_D[d.category]||'Documento',c:d.category,n:0,ult:''};r.n++;if((x.at||'')>r.ult)r.ult=x.at||'';if((x.at||'')>p.ult)p.ult=x.at||'';});
+    return orden.map(function(k){var p=P[k];p.lista=Object.keys(p.docs).map(function(i){return p.docs[i];}).sort(function(a,b){return b.ult.localeCompare(a.ult);});return p;}).sort(function(a,b){return (b.ult||'').localeCompare(a.ult||'');});
+  }
+  function tarjetaProv(){
+    var pr=(stats[currentProjId]||{}).prov;
+    var lin=function(p){var nd=p.lista.length;return '<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><b style="color:var(--tx2);font-weight:600;">'+e(p.nom.split(' ')[0])+'</b> · '+(p.ult?(nd?'vio '+nd+' doc'+(nd===1?'':'s'):'entró')+' · '+e(cuando({extra:{at:p.ult}}).replace(/ · desde.*$/,'')):'<span style="color:#B4483C;">aún no entra</span>')+'</div>';};
+    return '<div class="kc kc-click" style="border-left:3px solid #5C6B4E;" onclick="ebProvVistas()" title="Qué vio cada proveedor y cuándo">'
+      +'<div class="kl">Proveedores</div><div class="kv" style="font-size:18px;">'+(pr?(pr.length?pr.filter(function(p){return p.ult;}).length+' de '+pr.length+' entró':'Sin links'):'…')+'</div>'
+      +(pr?(pr.length?pr.slice(0,3).map(lin).join('')+(pr.length>3?'<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;">y '+(pr.length-3)+' más</div>':''):'<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;">Créalos en "VER LINK PROVEEDORES"</div>'):'<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;">Cargando…</div>')+'</div>';
+  }
+  window.ebProvVistas=function(){
+    var p=panel(); panelVista='prov';
+    document.getElementById('ebpTit').textContent='Proveedores en este proyecto';
+    var pr=(stats[currentProjId]||{}).prov, h='';
+    if(!pr)h='<div class="ebp-vacio">Cargando…</div>';
+    else if(!pr.length)h='<div class="ebp-vacio">Este proyecto aún no tiene links para proveedores.</div>';
+    else{
+      h+='<div class="ebp-res">Cuándo entró cada contratista o mueblista y qué planos, renders o recorrido abrió.</div>';
+      pr.forEach(function(q){
+        h+='<div class="ebp-sola ebp-i"><b>'+e(q.nom)+'</b> <span class="pc-f">· '+(q.ent.length?q.ent.length+' entrada'+(q.ent.length===1?'':'s')+(q.ult?' · última '+e(cuando({extra:{at:q.ult}})):''):(q.ult?'última vez '+e(cuando({extra:{at:q.ult}})):'aún no entra'))+'</span>'
+          +(q.lista.length?'<ul style="margin:6px 0 0 18px;padding:0;">'+q.lista.map(function(d){return '<li style="margin:2px 0;">'+e(TIPO_D[d.c]||'Documento')+': <b>'+e(d.t)+'</b> <span class="pc-f">· '+d.n+(d.n===1?' vez':' veces')+' · '+e(cuando({extra:{at:d.ult}}).replace(/ · desde.*$/,''))+'</span></li>';}).join('')+'</ul>':(q.ult?'<div class="pc-f" style="margin-top:4px;">Entró, pero no ha abierto ningún documento.</div>':''))+'</div>';
+      });
+    }
+    document.getElementById('ebpBody').innerHTML=h; p.classList.add('open');
+  };
+  // Javiera: solo las tarjetas "Portal del cliente" y "Proveedores" (sin plata ni su propia actividad)
+  window.kpiEquipo=function(){if(esAdm()||!currentProjId)return '';var s=stats[currentProjId];if(!s){cargarStats();return '';}return '<div id="kpiAdminExtra" style="display:contents;">'+tarjetas()+'</div>';};
   function tarjetas(){
     var s=stats[currentProjId]||{}, v=s.visitas, a=s.act, n=sinLeer().length;
     var c1='<div class="kc kc-click" style="border-left:3px solid #2F78A8;" onclick="ebNovedades()" title="Ver las novedades del portal del cliente">'
@@ -8980,7 +9022,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
       +'<div class="kl">Javiera</div><div class="kv" style="font-size:18px;">'+(a?a.length+' ingreso'+(a.length===1?'':'s'):'…')+'</div>'
       +'<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;">'+(a&&a.length?'Último: '+e(cuando({extra:{at:a[0].x.inicio}}))+' · '+(a[0].x.cambios?a[0].x.cambios+' cambio'+(a[0].x.cambios===1?'':'s'):'solo revisó'):(a?'No ha entrado a este proyecto':'Cargando…'))+'</div>'
       +(a&&a.length?'<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;">'+tot+' cambio'+(tot===1?'':'s')+' en total</div>':'')+'</div>';
-    return c1+c2;
+    return esAdm()?c1+c2+tarjetaProv():c1+tarjetaProv();
   }
   window.kpiAdminExtra=function(){ if(!esAdm()||!currentProjId)return ''; return '<div id="kpiAdminExtra" style="display:contents;">'+tarjetas()+'</div>'; };
   function panel(){
@@ -11391,8 +11433,8 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
       q('projects?select=id,portada'),
       q('logs?select=project_id,extra&category=eq.render&order=id.desc&limit=400'),
       // 03-12-2026: novedades del portal (entradas y documentos vistos por clientes y proveedores). Javiera también las ve (solo lectura)
-      q('logs?select=id,project_id,responsible,category,extra&category=in.(visita,vistadoc)&order=id.desc&limit=300'),
-      q('logs?select=id,project_id,title,category&category=in.(lamina,render,cotizacion,recorrido)&order=id.desc&limit=2000')
+      Promise.resolve([]),
+      Promise.resolve([])
     ]).then(function(x){
       var nov=x[7]||[], docT={}; (x[8]||[]).forEach(function(d){docT[d.project_id+':'+d.id]=d;});
       // Foto de cada proyecto en el inicio: la portada elegida o, si no hay, el último render (imagen)
@@ -11499,7 +11541,7 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
       +'<div class="in-k"><em>◷</em>Reuniones esta semana<b>'+ev.filter(function(e){return e.src==='gcal';}).length+'</b><u></u></div></div>';
     html+='</div>';
     } // fin del bloque Hoy/Agenda/En curso (desactivado el 02-12-2026)
-    html+=htmlNov();
+    // 03-12-2026: la franja "Novedades del portal" se sacó del inicio (Ankel la quiere en las tarjetas de cada proyecto)
     // Mis proyectos
     var todos=proys().filter(function(p){return p.id!=='tienda-tazas';}), fin=todos.filter(function(p){return p.status==='Finalizado';});
     var lista=filtroP==='activos'?activos():(filtroP==='finalizados'?fin:todos);
