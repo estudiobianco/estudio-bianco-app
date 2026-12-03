@@ -11287,6 +11287,20 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
 .in-ph{height:auto!important;aspect-ratio:4/5;}
 .in-nuevo{background:#5C6B4E!important;border-color:#5C6B4E!important;color:#fff!important;}
 @media (max-width:700px){.in-grid{grid-template-columns:repeat(2,1fr)!important;gap:10px!important;}}
+/* 03-12-2026: Novedades del portal en el inicio */
+.in-nov{background:#fff;border-radius:18px;padding:16px 18px 10px;margin:0 0 26px;box-shadow:0 2px 10px -6px rgba(0,0,0,.1);}
+.in-nov-h{display:flex;align-items:baseline;gap:10px;margin-bottom:6px;}
+.in-nov-h h2{font-size:17px;}
+.in-nov-h span{font-size:12px;color:#8A8D86;}
+.in-nv{display:flex;gap:12px;align-items:flex-start;padding:9px 4px;border-top:1px solid #F0EEE8;cursor:pointer;border-radius:10px;}
+.in-nv:first-of-type{border-top:0;}
+.in-nv:hover{background:#F7F6F2;}
+.in-nv-i{width:30px;height:30px;border-radius:50%;background:#EEF2E9;display:flex;align-items:center;justify-content:center;font-size:14px;flex-shrink:0;}
+.in-nv-i.pr{background:#F6ECE2;}
+.in-nv-t{font-size:13px;line-height:1.45;color:#2A2C29;min-width:0;}
+.in-nv-t em{font-style:normal;font-size:11px;color:#8A8D86;border:1px solid #E4E1D8;border-radius:99px;padding:1px 7px;margin:0 2px;}
+.in-nv-t small{display:block;font-size:11.5px;color:#8A8D86;}
+.in-nov-mas{background:none;border:0;color:#5C6B4E;font:inherit;font-size:12.5px;font-weight:600;padding:8px 4px;cursor:pointer;}
 .in-herr button{background:none;border:1px solid #D9D5CA;border-radius:10px;padding:8px 14px;font-size:12.5px;color:#6E716B;}
 /* Franja corta (21-11): los tres recuadros bajos, con scroll adentro; los proyectos se ven al entrar */
 #hsec-hoy{padding-top:18px!important;}
@@ -11375,12 +11389,50 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
       Promise.resolve([]),
       Promise.resolve([]),
       q('projects?select=id,portada'),
-      q('logs?select=project_id,extra&category=eq.render&order=id.desc&limit=400')
+      q('logs?select=project_id,extra&category=eq.render&order=id.desc&limit=400'),
+      // 03-12-2026: novedades del portal (entradas y documentos vistos por clientes y proveedores). Javiera también las ve (solo lectura)
+      q('logs?select=id,project_id,responsible,category,extra&category=in.(visita,vistadoc)&order=id.desc&limit=300'),
+      q('logs?select=id,project_id,title,category&category=in.(lamina,render,cotizacion,recorrido)&order=id.desc&limit=2000')
     ]).then(function(x){
+      var nov=x[7]||[], docT={}; (x[8]||[]).forEach(function(d){docT[d.project_id+':'+d.id]=d;});
       // Foto de cada proyecto en el inicio: la portada elegida o, si no hay, el último render (imagen)
       var fotos={}; (x[5]||[]).forEach(function(p){if(p.portada)fotos[p.id]=p.portada;});
       (x[6]||[]).forEach(function(l){if(fotos[l.project_id])return;var e=ex(l);if(e.oculto||!e.url)return;if(/pdf/i.test(e.mime||'')||/\.pdf($|\?)/i.test(e.url))return;fotos[l.project_id]=e.url;});
-      D={est:x[0]||[],pend:x[1]||[],gcal:(x[2]||[]).filter(function(l){return !/Completad|Cancelad/i.test(l.status||'');}),hon:x[3]||[],pagos:x[4]||[],fotos:fotos};});
+      D={est:x[0]||[],pend:x[1]||[],gcal:(x[2]||[]).filter(function(l){return !/Completad|Cancelad/i.test(l.status||'');}),hon:x[3]||[],pagos:x[4]||[],fotos:fotos,nov:novedades(nov,docT)};});
+  }
+  // Novedades: quién entró al portal y qué abrió. Proveedor = link de portal de obra (los primeros registros, del 02-12,
+  // marcaban al proveedor como cliente: se reconoce por el nombre con que entró por su link de obra).
+  var TIPO_DOC={lamina:'el plano',render:'el render',cotizacion:'la cotización',recorrido:'el recorrido 3D'};
+  function novedades(L,docT){
+    var prov={}; L.forEach(function(l){var x=ex(l);if(l.category==='visita'&&x.obra)prov[l.project_id+':'+String(l.responsible||'').trim().toLowerCase()]=1;});
+    var out=[];
+    L.forEach(function(l){
+      var x=ex(l), nom=String(l.responsible||'').trim()||'Cliente';
+      if(x.quien==='estudio')return;
+      var esProv=x.obra||x.quien==='obra'||prov[l.project_id+':'+nom.toLowerCase()];
+      var it={id:l.id,pid:l.project_id,nom:nom,prov:!!esProv,at:x.at||'',docs:[]};
+      if(l.category==='vistadoc'){var d=docT[l.project_id+':'+x.docId];if(!d)return;it.doc=d;}
+      out.push(it);
+    });
+    // Se juntan las entradas seguidas de la misma persona en el mismo proyecto el mismo día: "entró y vio 3 documentos"
+    var g=[];
+    out.forEach(function(it){
+      var dia=String(it.at).slice(0,10), u=g[g.length-1];
+      if(u&&u.pid===it.pid&&u.nom.toLowerCase()===it.nom.toLowerCase()&&u.dia===dia){if(it.doc&&!u.docs.some(function(d){return d.id===it.doc.id;}))u.docs.push(it.doc);if(!it.doc)u.entro=true;return;}
+      g.push({pid:it.pid,nom:it.nom,prov:it.prov,at:it.at,dia:dia,entro:!it.doc,docs:it.doc?[it.doc]:[]});
+    });
+    return g;
+  }
+  function cuandoNov(s){if(!s)return '';var d=new Date(s),h=d.toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',timeZone:'America/Santiago'}),f=d.toLocaleDateString('sv-SE',{timeZone:'America/Santiago'}),n=enDias(f);return (n===0?'hoy':n===-1?'ayer':fDia(f))+' · '+h;}
+  var verNov=false;
+  function htmlNov(){
+    var L=(D&&D.nov)||[]; if(!L.length)return '';
+    var vis=verNov?L.slice(0,40):L.slice(0,5);
+    return '<div class="in-nov"><div class="in-nov-h"><h2>Novedades del portal</h2><span>quién entró y qué miró</span></div>'
+      +vis.map(function(n){var p=proyDe(n.pid);
+        var que=n.docs.length?'vio '+(n.docs.length===1?e2(TIPO_DOC[n.docs[0].category]||'el documento')+' <b>'+e2(n.docs[0].title||'')+'</b>':n.docs.length+' documentos: '+n.docs.slice(0,3).map(function(d){return '<b>'+e2(d.title||TIPO_DOC[d.category])+'</b>';}).join(', ')+(n.docs.length>3?'…':'')):'entró al portal';
+        return '<div class="in-nv" onclick="ebHoy.abrir(\''+e2(n.pid)+'\')"><span class="in-nv-i'+(n.prov?' pr':'')+'">'+(n.prov?'🔨':'👤')+'</span><div class="in-nv-t"><b>'+e2(n.nom)+'</b> <em>'+(n.prov?'proveedor':'cliente')+'</em> '+que+'<small>'+(p?e2(nomCorto(p))+' · ':'')+e2(cuandoNov(n.at))+'</small></div></div>';}).join('')
+      +(L.length>5?'<button class="in-nov-mas" onclick="ebHoy.nov()">'+(verNov?'Ver menos':'Ver más ('+(Math.min(L.length,40)-5)+')')+'</button>':'')+'</div>';
   }
   function estDe(pid){return (D&&D.est||[]).find(function(s){return s.project_id===pid;});}
   // Eventos de la semana: reuniones del calendario y, si no hay, los pasos del proceso con fecha
@@ -11447,6 +11499,7 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
       +'<div class="in-k"><em>◷</em>Reuniones esta semana<b>'+ev.filter(function(e){return e.src==='gcal';}).length+'</b><u></u></div></div>';
     html+='</div>';
     } // fin del bloque Hoy/Agenda/En curso (desactivado el 02-12-2026)
+    html+=htmlNov();
     // Mis proyectos
     var todos=proys().filter(function(p){return p.id!=='tienda-tazas';}), fin=todos.filter(function(p){return p.status==='Finalizado';});
     var lista=filtroP==='activos'?activos():(filtroP==='finalizados'?fin:todos);
@@ -11524,6 +11577,7 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
       setTimeout(pintarHoy,700);
     },
     pintar:function(){pintarHoy();cargarHoy().then(pintarHoy);},
+    nov:function(){verNov=!verNov;pintarHoy();},
     filtro:function(f){filtroP=f;pintarHoy();var g=document.querySelector('.in-mp');if(g)g.scrollIntoView({behavior:'smooth',block:'start'});},
     buscar:function(v){busca=String(v||'');var pos=document.activeElement&&document.activeElement.selectionStart;pintarHoy();var i=document.querySelector('.in-busca');if(i){i.focus();try{i.setSelectionRange(pos,pos);}catch(e){}}},
     todas:function(abrir){verTodas=abrir===true?true:!verTodas;pintarHoy();},
