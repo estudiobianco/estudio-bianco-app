@@ -11430,7 +11430,7 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
     var vis=verNov?L.slice(0,40):L.slice(0,5);
     return '<div class="in-nov"><div class="in-nov-h"><h2>Novedades del portal</h2><span>quién entró y qué miró</span></div>'
       +vis.map(function(n){var p=proyDe(n.pid);
-        var que=n.docs.length?'vio '+(n.docs.length===1?e2(TIPO_DOC[n.docs[0].category]||'el documento')+' <b>'+e2(n.docs[0].title||'')+'</b>':n.docs.length+' documentos: '+n.docs.slice(0,3).map(function(d){return '<b>'+e2(d.title||TIPO_DOC[d.category])+'</b>';}).join(', ')+(n.docs.length>3?'…':'')):'entró al portal';
+        var que=n.docs.length?(n.entro?'entró y vio ':'vio ')+(n.docs.length===1?e2(TIPO_DOC[n.docs[0].category]||'el documento')+' <b>'+e2(n.docs[0].title||'')+'</b>':n.docs.length+' documentos: '+n.docs.slice(0,3).map(function(d){return '<b>'+e2(d.title||TIPO_DOC[d.category])+'</b>';}).join(', ')+(n.docs.length>3?'…':'')):'entró al portal';
         return '<div class="in-nv" onclick="ebHoy.abrir(\''+e2(n.pid)+'\')"><span class="in-nv-i'+(n.prov?' pr':'')+'">'+(n.prov?'🔨':'👤')+'</span><div class="in-nv-t"><b>'+e2(n.nom)+'</b> <em>'+(n.prov?'proveedor':'cliente')+'</em> '+que+'<small>'+(p?e2(nomCorto(p))+' · ':'')+e2(cuandoNov(n.at))+'</small></div></div>';}).join('')
       +(L.length>5?'<button class="in-nov-mas" onclick="ebHoy.nov()">'+(verNov?'Ver menos':'Ver más ('+(Math.min(L.length,40)-5)+')')+'</button>':'')+'</div>';
   }
