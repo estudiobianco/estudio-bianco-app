@@ -8967,7 +8967,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
     // Javiera ve las tarjetas "Portal del cliente" y "Proveedores" (la base le deja leer visitas y vistas desde el 03-12)
     Promise.all([q('visita',500),esAdm()?q('actividad',300):Promise.resolve([]),q('vistadoc',1000),
       fetch(SB+'/rest/v1/logs?select=id,title,category&project_id=eq.'+encodeURIComponent(pid)+'&category=in.(lamina,render,cotizacion,recorrido)&limit=1000',{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];}),
-      esAdm()?fetch(SB+'/rest/v1/portal_obra?select=nombre&project_id=eq.'+encodeURIComponent(pid)+'&activo=eq.true&order=id',{headers:H}).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];}):Promise.resolve([])
+      (esAdm()?fetch(SB+'/rest/v1/portal_obra?select=nombre&project_id=eq.'+encodeURIComponent(pid)+'&activo=eq.true&order=id',{headers:H}):fetch(SB+'/rest/v1/rpc/portal_obra_equipo',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H),body:JSON.stringify({p_project_id:pid})})).then(function(r){return r.ok?r.json():[];}).catch(function(){return [];})
     ]).then(function(x){
       stats[pid]={visitas:(x[0]||[]).filter(function(l){return !exDe(l).obra;}),act:(x[1]||[]).map(function(l){l.x=exDe(l);return l;}),prov:provResumen(x[0]||[],x[2]||[],x[3]||[],x[4]||[])}; // visitas: sin las entradas de proveedores (portal de obra)
       if(pid===currentProjId){repintarKPI();if(panelVista==='act'&&document.getElementById('ebPanel').classList.contains('open'))window.ebActividad();}
@@ -9263,6 +9263,9 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
   function hoy(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
   function ex(d){if(!d.extra||typeof d.extra!=='object'){try{d.extra=d.extra?JSON.parse(d.extra):{};}catch(x){d.extra={};}}return d.extra;}
   function esPdf(d){return /pdf/i.test(ex(d).mime||'')||/\.pdf($|\?)/i.test(ex(d).url||'');}
+  // 03-12-2026: planos CAD (DWG o DXF) para descargar; no se pueden mostrar en el navegador
+  function esCad(d){return /dwg|dxf/i.test(ex(d).mime||'')||/\.(dwg|dxf)($|\?)/i.test(String(ex(d).url||''));}
+  function archCad(f){return /\.(dwg|dxf)$/i.test((f&&f.name)||'');}
 
   function cargar(cb){
     var pid=currentProjId; if(!pid)return;
@@ -9292,24 +9295,26 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
   }
   function subir(file){
     return new Promise(function(ok,mal){
-      if(!/^image\/|application\/pdf/.test(file.type)){mal('Solo imágenes (JPG, PNG) o PDF.');return;}
+      if(!/^image\/|application\/pdf/.test(file.type)&&!archCad(file)){mal('Solo imágenes (JPG, PNG), PDF o planos DWG / DXF.');return;}
       // Límite del plan de almacenamiento: 50 MB por archivo. Más pesado: subirlo a OneDrive y usar "Pegar link"
       if(file.size>50*1024*1024){mal('"'+(file.name||'El archivo')+'" pesa '+Math.round(file.size/1048576)+' MB y el máximo es 50 MB. Súbelo a OneDrive y usa el botón "🔗 Pegar link" con el link para compartir.');return;}
       var ext=((file.name||'').split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'')||'jpg';
       var path='laminas/'+currentProjId+'_'+Date.now()+'_'+Math.floor(Math.random()*1000)+'.'+ext;
-      fetch(SB+'/storage/v1/object/'+encodeURIComponent(BUCKET)+'/'+path,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':file.type},body:file})
-      .then(function(r){if(!r.ok)throw 0;ok(SB+'/storage/v1/object/public/'+encodeURIComponent(BUCKET)+'/'+path);}).catch(function(){mal('No se pudo subir el archivo. Intenta de nuevo.');});
+      // DWG/DXF: se descargan con su nombre original (parámetro download de Storage)
+      var cad=archCad(file), bajar=cad?'?download='+encodeURIComponent(String(file.name||('plano.'+ext)).replace(/[^\w .()-]+/g,'_')):'';
+      fetch(SB+'/storage/v1/object/'+encodeURIComponent(BUCKET)+'/'+path,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+KEY,'Content-Type':cad?'application/octet-stream':file.type},body:file})
+      .then(function(r){if(!r.ok)throw 0;ok(SB+'/storage/v1/object/public/'+encodeURIComponent(BUCKET)+'/'+path+bajar);}).catch(function(){mal('No se pudo subir el archivo. Intenta de nuevo.');});
     });
   }
 
   function pintar(){
     var b=document.getElementById('lamBody'); if(!b)return;
-    var h='<h1 class="lm-h1">Láminas, renders y cotizaciones</h1><p class="lm-sub">Lo que subas aquí lo ve tu cliente en su portal, en las pestañas "Planos y renders" y "Cotizaciones", y puede aprobarlo o pedir cambios. Acepta imágenes o PDF de hasta 50 MB. Si un archivo pesa más, súbelo a OneDrive y usa "🔗 Pegar link".</p>';
+    var h='<h1 class="lm-h1">Láminas, renders y cotizaciones</h1><p class="lm-sub">Lo que subas aquí lo ve tu cliente en su portal, en las pestañas "Planos y renders" y "Cotizaciones", y puede aprobarlo o pedir cambios. Acepta imágenes, PDF o planos DWG / DXF (estos se descargan) de hasta 50 MB. Si un archivo pesa más, súbelo a OneDrive y usa "🔗 Pegar link".</p>';
     // Portada del portal del cliente: la elige Ankel (si no hay, el portal usa el último render)
     h+='<div class="lm-port"><div class="lm-port-img">'+(portada?'<img src="'+e(portada)+'" alt="">':'<span>Sin portada elegida<br><small>se usa el último render</small></span>')+'</div><div><b>Portada del portal del cliente</b><p>Es la imagen grande de arriba que ve tu cliente al entrar. Elige un render con "★ Usar de portada" o sube otra imagen.</p><span style="display:flex;gap:6px;flex-wrap:wrap;"><label class="btn prim" style="cursor:pointer;">Subir imagen de portada<input type="file" accept="image/*" style="display:none;" onchange="lmPortadaSubir(this)"></label>'+(portada?'<button class="btn" onclick="lmPortada(\'\')">Quitar portada</button>':'')+'</span></div></div>';
     ['lamina','render','cotizacion'].forEach(function(cat){
       var arr=docs.filter(function(d){return d.category===cat;});
-      h+='<div class="lm-sec"><h2>'+TIPOS[cat]+'</h2><span style="display:flex;gap:6px;"><button class="btn" onclick="lmLink(\''+cat+'\')" title="Para archivos de más de 50 MB: pega el link de OneDrive">🔗 Pegar link</button><label class="btn prim" style="cursor:pointer;">+ Agregar '+SING[cat]+'<input type="file" accept="image/*,application/pdf" multiple style="display:none;" onchange="lmAgregar(\''+cat+'\',this)"></label></span></div>';
+      h+='<div class="lm-sec"><h2>'+TIPOS[cat]+'</h2><span style="display:flex;gap:6px;"><button class="btn" onclick="lmLink(\''+cat+'\')" title="Para archivos de más de 50 MB: pega el link de OneDrive">🔗 Pegar link</button><label class="btn prim" style="cursor:pointer;">+ Agregar '+SING[cat]+'<input type="file" accept="image/*,application/pdf'+(cat==='lamina'?',.dwg,.dxf':'')+'" multiple style="display:none;" onchange="lmAgregar(\''+cat+'\',this)"></label></span></div>';
       if(!arr.length){h+='<div class="lm-empty">Aún no hay '+(cat==='lamina'?'láminas':cat==='render'?'renders':'cotizaciones')+'. Sube '+(cat==='lamina'?'plantas, elevaciones o detalles de muebles a medida':cat==='render'?'imágenes de concepto, looks o renders':'los PDF de cotizaciones que te enviaron los proveedores (cortinas, muebles, obra…)')+'.</div>';return;}
       h+='<div class="lm-grid">'+arr.map(tarjeta).join('')+'</div>';
     });
@@ -9345,12 +9350,12 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
   function tarjeta(d){
     var x=ex(d), st=d.status||'', cls=st.split(' ')[0]||'Por', n=(x.versiones||[]).length+1;
     var cs=coms.filter(function(c){return +c.extra.docId===+d.id;}).slice(0,3);
-    return '<div class="lm-card'+(x.oculto?' oculto':'')+'"><div class="lm-th" onclick="lmVer('+d.id+')">'+(esPdf(d)?'<div class="pdf"><b>PDF</b>Ver documento</div>':'<img src="'+e(x.url)+'" alt="" loading="lazy">')
+    return '<div class="lm-card'+(x.oculto?' oculto':'')+'"><div class="lm-th" onclick="lmVer('+d.id+')">'+(esCad(d)?'<div class="pdf"><b>'+(/dxf/i.test((x.mime||'')+(x.url||''))?'DXF':'DWG')+'</b>Descargar plano</div>':esPdf(d)?'<div class="pdf"><b>PDF</b>Ver documento</div>':'<img src="'+e(x.url)+'" alt="" loading="lazy">')
       +'<span class="lm-st '+e(cls)+'">'+(st==='Aprobado'?'✓ Aprobado':st==='Cambios solicitados'?'Cambios pedidos':st==='Rechazado'?'Descartado':'Por revisar')+'</span></div>'
       +'<div class="lm-bd"><div class="lm-t">'+e(d.title||'Sin nombre')+'</div><div class="lm-m">'+[x.proveedor,x.espacio,'Versión '+n,d.date].filter(Boolean).map(e).join(' · ')+(x.oculto?' · <b>oculto al cliente</b>':'')+'</div>'
       +vistasHtml(d)
       +(d.description?'<div class="lm-n">'+e(d.description)+'</div>':'')
-      +'<div class="lm-acts">'+(!esPdf(d)&&d.category!=='cotizacion'&&x.url?(x.url===portada?'<button disabled style="color:#B8791F;border-color:#EBCF9F;">★ Es la portada</button>':'<button onclick="lmPortada(\''+e(x.url).replace(/'/g,'%27')+'\')">★ Usar de portada</button>'):'')+'<button onclick="lmEditar('+d.id+')">Editar</button><label>Nueva versión<input type="file" accept="image/*,application/pdf" style="display:none;" onchange="lmVersion('+d.id+',this)"></label><button onclick="lmOcultar('+d.id+')">'+(x.oculto?'Mostrar al cliente':'Ocultar')+'</button><button onclick="lmBorrar('+d.id+')" style="color:var(--dn);">Borrar</button></div></div>'
+      +'<div class="lm-acts">'+(!esPdf(d)&&!esCad(d)&&d.category!=='cotizacion'&&x.url?(x.url===portada?'<button disabled style="color:#B8791F;border-color:#EBCF9F;">★ Es la portada</button>':'<button onclick="lmPortada(\''+e(x.url).replace(/'/g,'%27')+'\')">★ Usar de portada</button>'):'')+'<button onclick="lmEditar('+d.id+')">Editar</button><label>Nueva versión<input type="file" accept="image/*,application/pdf'+(d.category==='lamina'?',.dwg,.dxf':'')+'" style="display:none;" onchange="lmVersion('+d.id+',this)"></label><button onclick="lmOcultar('+d.id+')">'+(x.oculto?'Mostrar al cliente':'Ocultar')+'</button><button onclick="lmBorrar('+d.id+')" style="color:var(--dn);">Borrar</button></div></div>'
       +(cs.length?'<div class="lm-com">'+cs.map(function(c){return '<div><b>'+e(c.responsible||'Cliente')+'</b> · '+e(String(c.title||'').replace(/^Cliente: /,'').split(' · ')[0])+(c.description?': '+e(c.description):'')+' <span style="color:var(--tx3);">'+e(c.date||'')+'</span></div>';}).join('')+'</div>':'')+'</div>';
   }
   window.lmAgregar=function(cat,input){
@@ -9360,7 +9365,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
       if(i>=fs.length){pintar();tst('✓ Listo');return;}
       var f=fs[i++], nombre=(f.name||'').replace(/\.[a-z0-9]+$/i,'').replace(/[_-]+/g,' ').trim();
       subir(f).then(function(url){
-        var d={id:Date.now()*10+Math.floor(Math.random()*10),category:cat,date:hoy(),title:nombre||(cat==='lamina'?'Lámina':cat==='render'?'Render':'Cotización'),description:'',status:'',extra:{url:url,mime:f.type,versiones:[],espacio:'',proveedor:'',oculto:false}};
+        var d={id:Date.now()*10+Math.floor(Math.random()*10),category:cat,date:hoy(),title:nombre||(cat==='lamina'?'Lámina':cat==='render'?'Render':'Cotización'),description:'',status:'',extra:{url:url,mime:archCad(f)?(/dxf$/i.test(f.name)?'application/dxf':'application/dwg'):f.type,versiones:[],espacio:'',proveedor:'',oculto:false}};
         return guardar(d).then(function(){docs.push(d);siguiente();});
       }).catch(function(m){alert(typeof m==='string'?m:'No se pudo guardar.');siguiente();});
     })();
@@ -9378,7 +9383,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
     var f=input.files&&input.files[0]; input.value=''; var d=docs.find(function(x){return x.id===id;}); if(!f||!d)return;
     if(!confirm('¿Subir una nueva versión de "'+d.title+'"? La anterior queda guardada como historial y el cliente tendrá que revisarla de nuevo.'))return;
     tst('Subiendo nueva versión…');
-    subir(f).then(function(url){var x=ex(d);x.versiones=(x.versiones||[]).concat([{url:x.url,mime:x.mime,fecha:d.date,estado:d.status||''}]);x.url=url;x.mime=f.type;d.date=hoy();d.status='';return guardar(d);})
+    subir(f).then(function(url){var x=ex(d);x.versiones=(x.versiones||[]).concat([{url:x.url,mime:x.mime,fecha:d.date,estado:d.status||''}]);x.url=url;x.mime=archCad(f)?(/dxf$/i.test(f.name)?'application/dxf':'application/dwg'):f.type;d.date=hoy();d.status='';return guardar(d);})
     .then(function(){pintar();tst('✓ Nueva versión publicada');}).catch(function(m){alert(typeof m==='string'?m:'No se pudo subir.');});
   };
   window.lmEditar=function(id){
@@ -9409,6 +9414,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
   };
   window.lmVer=function(id){
     var d=docs.find(function(x){return x.id===id;}); if(!d)return; var u=ex(d).url;
+    if(esCad(d)){window.open(u,'_blank','noopener');return;} // DWG/DXF: se descarga
     document.getElementById('lmOvC').innerHTML=esPdf(d)?'<iframe src="'+e(u)+'"></iframe>':'<img src="'+e(u)+'" alt="">';
     document.getElementById('lmOv').classList.add('open');
     // Cuenta las veces que la administradora abre el documento (registro 'vistadoc', quien: estudio)
@@ -12002,7 +12008,8 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
   function proyNom(){try{var p=projects.find(function(x){return x.id===currentProjId;});return p?p.name:'';}catch(x){return '';}}
   function ls(k){try{return localStorage.getItem(k)||'';}catch(x){return '';}}
   function copiar(txt,ok){try{navigator.clipboard.writeText(txt).then(function(){tst(ok);},function(){prompt('Copia este mensaje:',txt);});}catch(x){prompt('Copia este mensaje:',txt);}}
-  function obras(pid){return fetch(SB+'/rest/v1/portal_obra?select=nombre,slug,sin_clave&project_id=eq.'+encodeURIComponent(pid)+'&activo=eq.true&order=id',{headers:H}).then(function(r){return r.ok?r.json():Promise.reject(r.status);});}
+  // Javiera (equipo) recibe solo los links SIN clave, por la función portal_obra_equipo (03-12-2026)
+  function obras(pid){var u=esAdm()?fetch(SB+'/rest/v1/portal_obra?select=nombre,slug,sin_clave&project_id=eq.'+encodeURIComponent(pid)+'&activo=eq.true&order=id',{headers:H}):fetch(SB+'/rest/v1/rpc/portal_obra_equipo',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},H),body:JSON.stringify({p_project_id:pid})});return u.then(function(r){return r.ok?r.json():Promise.reject(r.status);}).then(function(a){if(!esAdm())(a||[]).forEach(function(o){o.sin_clave=true;});return a||[];});}
   function msjObra(o){var cl=o.sin_clave?'':ls('eb_pin_obra_'+o.slug);return 'Hola'+(o.nombre?' '+o.nombre:'')+', este es el perfil para proveedores del proyecto '+proyNom()+' de Estudio Bianco, con los planos, renders y el recorrido 3D: '+BASE+'/'+o.slug+(cl?'\nClave: '+cl:'');}
   function menuProv(lista,acc){
     var m=document.getElementById('ebProvMenu'); if(!m)return;
@@ -12013,11 +12020,11 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
   window.ebLinkProv=function(i){var o=(window.__ebObras||[])[i];if(o)copiar(msjObra(o),'✓ Mensaje para '+(o.nombre||'el proveedor')+' copiado: pégalo en WhatsApp');};
   // Nunca se abre una pestaña en blanco de antemano: si hay varios proveedores (o ninguno) se cerraba sola y parecía una falla
   function provAccion(acc){
-    var pid=currentProjId, m=document.getElementById('ebProvMenu'); if(!pid||!esAdm())return;
+    var pid=currentProjId, m=document.getElementById('ebProvMenu'); if(!pid)return;
     if(m&&!m.hidden){var misma=m.getAttribute('data-acc')===acc;m.hidden=true;if(misma)return;}
     obras(pid).then(function(lista){
       if(pid!==currentProjId)return;
-      if(!lista.length){if(confirm('Este proyecto aún no tiene perfil para proveedores. ¿Lo creas ahora?'))portalAbrir();return;}
+      if(!lista.length){if(!esAdm()){alert('Este proyecto aún no tiene links para proveedores sin clave. Pídeselos a Ankel.');return;}if(confirm('Este proyecto aún no tiene perfil para proveedores. ¿Lo creas ahora?'))portalAbrir();return;}
       if(lista.length>1){menuProv(lista,acc);return;}
       var o=lista[0];
       if(acc==='copiar'){copiar(msjObra(o),'✓ Mensaje para '+(o.nombre||'el proveedor')+' copiado: pégalo en WhatsApp');return;}
@@ -12040,7 +12047,7 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
     if(!box){
       box=document.createElement('div');box.id='ebLinks';
       box.innerHTML='<div class="ebl-row"><button id="ebVerCli" type="button">👁 VER LINK CLIENTES<small>Vista equipo</small></button><button class="ebl-cp ebl-adm" type="button" id="ebCpCli" title="Copiar el mensaje de WhatsApp con el link (y la clave) para el cliente"><b>📋</b>copiar</button></div>'
-        +'<div class="ebl-row ebl-adm"><button id="ebVerProv" type="button">👁 VER LINK PROVEEDORES<small>Contratistas y mueblistas</small></button><button class="ebl-cp" type="button" id="ebCpProv" title="Copiar el mensaje de WhatsApp con el link para el proveedor"><b>📋</b>copiar</button></div>'
+        +'<div class="ebl-row"><button id="ebVerProv" type="button">👁 VER LINK PROVEEDORES<small>Contratistas y mueblistas</small></button><button class="ebl-cp" type="button" id="ebCpProv" title="Copiar el mensaje de WhatsApp con el link para el proveedor"><b>📋</b>copiar</button></div>'
         +'<div id="ebProvMenu" hidden></div>';
       nb.parentNode.insertBefore(box,nb.nextSibling);
       document.getElementById('ebVerCli').onclick=function(){

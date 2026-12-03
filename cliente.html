@@ -949,7 +949,9 @@ html{overflow-x:clip;}
     arr.forEach(function(d){
       var es_=est(d), nC=(D.respuestas||[]).filter(function(x){return x.docId===d.id&&x.comentario;}).length;
       var bdg=es_==='Aprobado'?'<span class="g-est ok">✓ Aprobado</span>':es_==='Rechazado'?'<span class="g-est no">✕ Rechazado</span>':es_==='Cambios solicitados'?'<span class="g-est ca">✎ Cambios pedidos</span>':'';
-      h+='<div class="g-t'+(d.pdf?' es-pdf':'')+'">'+(d.pdf?'<div class="g-pdf" onclick="ebVerDoc('+d.id+')"><div class="g-hoja"><span>PDF</span><i></i><i></i><i style="width:70%"></i><i></i><i style="width:55%"></i></div><small>Toca para abrir el documento</small></div>':'<div class="g-bg" style="background-image:url(\''+e(d.url)+'\')"></div><img src="'+e(d.url)+'" alt="'+e(d.titulo)+'" loading="lazy" onclick="ebVerDoc('+d.id+')">')
+      // 03-12-2026: planos DWG / DXF se muestran como hoja y se descargan
+      var cad=esCad(d);
+      h+='<div class="g-t'+(d.pdf||cad?' es-pdf':'')+'">'+(d.pdf||cad?'<div class="g-pdf" onclick="ebVerDoc('+d.id+')"><div class="g-hoja"><span>'+(cad?(/\.dxf/i.test(d.url)?'DXF':'DWG'):'PDF')+'</span><i></i><i></i><i style="width:70%"></i><i></i><i style="width:55%"></i></div><small>'+(cad?'Toca para descargar el plano':'Toca para abrir el documento')+'</small></div>':'<div class="g-bg" style="background-image:url(\''+e(d.url)+'\')"></div><img src="'+e(d.url)+'" alt="'+e(d.titulo)+'" loading="lazy" onclick="ebVerDoc('+d.id+')">')
         +bdg
         +'<div class="g-ab"><button class="g-ap'+(es_==='Aprobado'?' on':'')+'" onclick="ebR('+d.id+',\'Aprobado\',1)" title="Aprobar">✓ Aprobar</button><button class="g-re'+(es_==='Rechazado'?' on':'')+'" onclick="ebR('+d.id+',\'Rechazado\',1)" title="Rechazar">✕ Rechazar</button></div>'
         +'<div class="g-pie"><div class="g-tx" onclick="ebVerDoc('+d.id+')"><b>'+e(d.titulo)+'</b><span>'+[d.proveedor,d.espacio,d.version>1?'Versión '+d.version:'',d.fecha?fechaCorta(d.fecha):''].filter(Boolean).map(e).join(' · ')+(d.nota?' · 📝 nota del estudio':'')+(nC?' · 💬 '+nC:'')+'</span></div>'
@@ -974,12 +976,13 @@ html{overflow-x:clip;}
     marcarVistas(r);
     return h?'<div class="vinfo">'+h+'</div>':'';
   }
+  function esCad(d){return /\.(dwg|dxf)(\?|$)/i.test(String(d&&d.url||''));}
   window.ebVerDoc=function(id){
     var d=(D.documentos||[]).find(function(x){return x.id===id;}); if(!d)return;
     // Cuántas veces abre cada documento el cliente o el proveedor (lo ve solo el estudio); va antes para contar también los de OneDrive
     if(!EQ){try{post({accion:'vistadoc',docId:id,nombre:miNombre()}).catch(function(){});}catch(x){}}
-    // Planos pesados guardados en OneDrive: se abren en una pestaña nueva
-    if(d.url&&!/supabase\.co\//i.test(d.url)){window.open(d.url,'_blank','noopener');return;}
+    // Planos pesados guardados en OneDrive, y planos DWG / DXF: se abren (o descargan) en una pestaña nueva
+    if(d.url&&(!/supabase\.co\//i.test(d.url)||esCad(d))){window.open(d.url,'_blank','noopener');return;}
     var v=document.getElementById('visor');
     v.querySelector('.vc').innerHTML=(d.pdf?'<iframe src="'+e(d.url)+'"></iframe>':'<img src="'+e(d.url)+'" alt="">')+infoDoc(d);
     v.querySelector('.vt').innerHTML=e(d.titulo)+(d.pdf?' · <a href="'+e(d.url)+'" target="_blank" rel="noopener">abrir PDF en otra pestaña ↗</a>':'');
