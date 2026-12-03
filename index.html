@@ -8989,7 +8989,7 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
   }
   function tarjetaProv(){
     var pr=(stats[currentProjId]||{}).prov;
-    var lin=function(p){var nd=p.lista.length;return '<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><b style="color:var(--tx2);font-weight:600;">'+e(p.nom.split(' ')[0])+'</b> · '+(p.ult?(nd?'vio '+nd+' doc'+(nd===1?'':'s'):'entró')+' · '+e(cuando({extra:{at:p.ult}}).replace(/ · desde.*$/,'')):'<span style="color:#B4483C;">aún no entra</span>')+'</div>';};
+    var lin=function(p){var nd=p.lista.length;return '<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"><b style="color:var(--tx2);font-weight:600;">'+e(p.nom)+'</b> · '+(p.ult?(nd?'vio '+nd+' doc'+(nd===1?'':'s'):'entró')+' · '+e(cuando({extra:{at:p.ult}}).replace(/ · desde.*$/,'')):'<span style="color:#B4483C;">aún no entra</span>')+'</div>';};
     return '<div class="kc kc-click" style="border-left:3px solid #5C6B4E;" onclick="ebProvVistas()" title="Qué vio cada proveedor y cuándo">'
       +'<div class="kl">Proveedores</div><div class="kv" style="font-size:18px;">'+(pr?(pr.length?pr.filter(function(p){return p.ult;}).length+' de '+pr.length+' entró':'Sin links'):'…')+'</div>'
       +(pr?(pr.length?pr.slice(0,3).map(lin).join('')+(pr.length>3?'<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;">y '+(pr.length-3)+' más</div>':''):'<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;">Créalos en "VER LINK PROVEEDORES"</div>'):'<div style="font-size:10.5px;color:var(--tx3);margin-top:2px;">Cargando…</div>')+'</div>';
