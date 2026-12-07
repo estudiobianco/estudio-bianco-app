@@ -9662,6 +9662,37 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
 })();
 </script>
 <script>
+// ══ PROCESO DE DISEÑO PARA EL EQUIPO (07-12-2026, pedido de Ankel) ══
+// Javiera no entra a Seguimiento (pendientes, calendario y bitácora son solo de Ankel), pero sí puede marcar en qué
+// etapa va el proyecto: tiene su propia entrada "Proceso de diseño" en el menú, que muestra SOLO ese recuadro.
+// El recuadro (#procBox) es uno solo: se mueve a esta página o vuelve a Seguimiento según quién y dónde se abre.
+(function(){
+  function esTrab(){try{return appMode!=='admin';}catch(e){return true;}}
+  function montar(){
+    var seg=document.getElementById('page-seguimiento'), nseg=document.getElementById('nav-seguimiento'); if(!seg||!nseg)return;
+    if(!document.getElementById('page-proceso')){
+      var pg=document.createElement('div');pg.className='page';pg.id='page-proceso';
+      pg.innerHTML='<div class="ph"><div><h1>Proceso de diseño</h1><p id="procSub">Marca en qué etapa va el proyecto. Lo ve el cliente en su portal.</p></div></div><div id="procCasa"></div>';
+      seg.parentNode.insertBefore(pg,seg.nextSibling);
+    }
+    var n=document.getElementById('nav-proceso');
+    if(!n){n=document.createElement('div');n.className='ni';n.id='nav-proceso';n.innerHTML='<span class="ic">🧭</span>Proceso de diseño';n.onclick=function(){go('proceso');};nseg.parentNode.insertBefore(n,nseg.nextSibling);}
+    n.style.display=esTrab()?'':'none';
+  }
+  function moverA(id){var b=document.getElementById('procBox'), dest=document.getElementById(id); if(!b||!dest)return;
+    if(id==='procCasa'){if(b.parentNode!==dest)dest.appendChild(b);}
+    else{var seg=document.getElementById('page-seguimiento'),tabs=document.getElementById('sgTabs');if(seg&&tabs&&b.parentNode!==seg)seg.insertBefore(b,tabs);}}
+  if(typeof window.go==='function'){var _g=window.go;window.go=function(id){
+    if(id==='proceso'){montar();if(!esTrab())id='seguimiento';}
+    if(id==='proceso'){moverA('procCasa');}else if(id==='seguimiento'){moverA('page-seguimiento');}
+    var r=_g.apply(this,[id].concat([].slice.call(arguments,1)));
+    if(id==='proceso'){try{var p=(projects||[]).find(function(x){return x.id===currentProjId;});var s=document.getElementById('procSub');if(s&&p)s.textContent=(p.name||'')+' · marca en qué etapa va. Lo ve el cliente en su portal.';window.ebProceso();}catch(x){}}
+    return r;};}
+  montar(); setTimeout(montar,800); setTimeout(montar,2000);
+  if(typeof window.applyMode==='function'){var _am=window.applyMode;window.applyMode=function(){var r=_am.apply(this,arguments);try{montar();}catch(x){}return r;};}
+})();
+</script>
+<script>
 // ══ AVANCES Y PENDIENTES (inicio, solo la administradora) ══
 // Mis pendientes (tabla pendientes) + el estado de cada proyecto activo con sus alertas
 (function(){
@@ -12107,7 +12138,7 @@ tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
     var pg=document.getElementById('nav-pagosgrupo');
     if(!pg){pg=document.createElement('div');pg.className='ni';pg.id='nav-pagosgrupo';pg.innerHTML='<span class="ic">💳</span>Pagos';pg.onclick=function(){irPagos(ultimoPago);};}
     pg.style.display=esAdm()?'':'none';
-    var orden=[nsl('nsl-proy','Proyecto'),'nav-compras','nav-laminas','nav-seguimiento','nav-proveedores',pg,nsl('nsl-cli','Clientes'),'nav-crm',nsl('nsl-herr','Herramientas'),'nav-boton'];
+    var orden=[nsl('nsl-proy','Proyecto'),'nav-compras','nav-laminas','nav-seguimiento','nav-proceso','nav-proveedores',pg,nsl('nsl-cli','Clientes'),'nav-crm',nsl('nsl-herr','Herramientas'),'nav-boton'];
     orden.forEach(function(x){var el=typeof x==='string'?document.getElementById(x):x;if(el)nm.appendChild(el);});
   }
   function irPagos(id){if(!esAdm())return;ultimoPago=id;try{go(id);}catch(x){}}
