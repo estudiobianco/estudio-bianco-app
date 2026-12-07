@@ -13,7 +13,42 @@
 
 const SB_URL = 'https://iucjhzsnlotojvpyjcfo.supabase.co';
 const DECISIONES = ['Aprobado', 'Cambios solicitados', 'Rechazado', 'Por revisar', '']; // 'Por revisar' = deshacer la respuesta
-const CAMPOS_ITEM = 'id,cat,item,supplier,qty,unit,space,specs,product_url,image_url,delivery_status,client_status,opt_group,opt_sel,opt_rec,sort_order,client_note,order_date,est_delivery,actual_delivery,order_num,delivery_resp,ship_cost,pay_status,p1amt,p2amt,p3amt,p4amt,p1date,p2date,p3date,p4date,p1method,p2method,p3method,p4method,install_date,vence';
+const CAMPOS_ITEM = 'id,cat,item,supplier,qty,unit,space,specs,product_url,image_url,delivery_status,client_status,opt_group,opt_sel,opt_rec,sort_order,client_note,order_date,est_delivery,actual_delivery,order_num,delivery_resp,ship_cost,pay_status,p1amt,p2amt,p3amt,p4amt,p1date,p2date,p3date,p4date,p1method,p2method,p3method,p4method,install_date,vence,paquete,paquete_det';
+
+// PAQUETES: los productos con el mismo items.paquete se mandan al portal como UNA sola tarjeta con su total.
+// El detalle (lista de productos) solo va si el estudio activó paquete_det='1'. La tarjeta usa el id del primer producto
+// (asi los comentarios quedan en ese producto); el cliente no aprueba ni descarta un paquete.
+const ORD_ENTREGA = ['Por pedir', 'Pedido confirmado', 'En fabricación', 'Por despachar', 'En tránsito', 'Entregado'];
+function agruparPaquetes(lista) {
+  const out = [], pos = {};
+  lista.forEach(it => {
+    if (!it.paquete) { out.push(it); return; }
+    if (pos[it.paquete] == null) { pos[it.paquete] = out.length; out.push({ _paq: it.paquete, m: [] }); }
+    out[pos[it.paquete]].m.push(it);
+  });
+  return out.map(o => {
+    if (!o._paq) return o;
+    const m = o.m, cuentan = m.filter(x => !(x.grupo && !x.elegida) && x.estado !== 'Rechazado');
+    const igual = (f) => m.every(x => (x[f] || '') === (m[0][f] || '')) ? (m[0][f] || '') : '';
+    const total = cuentan.reduce((a, x) => a + (+x.cant || 1) * (+x.precio || 0) + (+x.despacho || 0), 0);
+    const ests = m.map(x => x.estado || '');
+    const estado = ests.every(s => s === ests[0]) ? ests[0] : (ests.some(s => !s || s === 'Por revisar') ? '' : 'Aprobado');
+    const ent = m.map(x => ORD_ENTREGA.indexOf(x.entrega)).filter(i => i >= 0);
+    const fechas = (f) => m.map(x => x[f] || '').filter(Boolean).sort();
+    const llegaTodo = m.every(x => x.llego);
+    const conImg = m.find(x => x.imagen);
+    return {
+      id: m[0].id, cat: igual('cat') || m[0].cat, item: o._paq, proveedor: igual('proveedor') || 'Varios', cant: 1, precio: total, despacho: 0,
+      espacio: igual('espacio'), specs: '', link: '', imagen: conImg ? conImg.imagen : '',
+      entrega: ent.length ? ORD_ENTREGA[Math.min.apply(null, ent)] : 'Por pedir', estado: estado,
+      compra: null, grupo: '', elegida: false, recomendada: false, nota: m.map(x => x.nota).filter(Boolean)[0] || '',
+      pagado: cuentan.reduce((a, x) => a + (+x.pagado || 0), 0), llega: fechas('llega').pop() || '', llego: llegaTodo ? (fechas('llego').pop() || '') : '',
+      pedido: fechas('pedido')[0] || '', instala: fechas('instala').pop() || '', vence: '',
+      pagos: [].concat.apply([], m.map(x => x.pagos || [])),
+      paquete: { n: m.length, ids: m.map(x => x.id), detalle: m.some(x => x.paqueteDet) ? cuentan.map(x => ({ item: x.item, cant: x.cant, total: (+x.cant || 1) * (+x.precio || 0) + (+x.despacho || 0), espacio: x.espacio, imagen: x.imagen })) : null }
+    };
+  });
+}
 const CAMPOS_PROY = 'id,name,client,status,stage,stage_dates,addr,start_date,facturacion,requisitos,color,portada';
 // A quién puede escribir el cliente (sección "Datos del proyecto y contactos" del portal)
 const DCTO_TRANSF = 0.05; // descuento por pago con transferencia en los honorarios del estudio
@@ -395,7 +430,8 @@ module.exports = async function handler(req, res) {
         contactos: CONTACTOS,
         seguimiento: eq ? null : await seguimientoDe(p),
         servicio: eq ? null : await servicioDe(p),
-        items: items.map(x => ({
+        items: agruparPaquetes(items.map(x => ({
+          paquete: x.paquete || '', paqueteDet: x.paquete_det === '1',
           id: x.id, cat: x.cat || '', item: x.item || '', proveedor: x.supplier || '', cant: x.qty || 1, precio: x.unit || 0, despacho: +x.ship_cost || 0,
           espacio: x.space || '', specs: x.specs || '', link: x.product_url || '', imagen: x.image_url || '',
           entrega: x.delivery_status || 'Por pedir', estado: x.client_status || '',
@@ -403,7 +439,7 @@ module.exports = async function handler(req, res) {
           pagado: pagadoDe(x, mv.porItem[x.id]), llega: x.est_delivery || '', llego: x.actual_delivery || '', pedido: x.order_date || '',
           instala: x.install_date || '', vence: x.vence || '',
           pagos: [1, 2, 3, 4].filter(n => +x['p' + n + 'amt'] > 0 && x['p' + n + 'date']).map(n => ({ monto: +x['p' + n + 'amt'], fecha: x['p' + n + 'date'] }))
-        })),
+        }))).map(it => { if (!it.paquete || typeof it.paquete === 'string') { delete it.paquete; delete it.paqueteDet; } return it; }),
         plan: await planDe(p, items, mv.abonos).catch(() => []),
         abonos: mv.abonos,
         proveedores: provs,
@@ -414,6 +450,11 @@ module.exports = async function handler(req, res) {
           return { id: l.id, fecha: l.date, itemId: l.item_id || 0, docId: ex.docId || 0, decision: ex.decision || '', comentario: l.description || '', nombre: ex.autor === 'estudio' ? 'Estudio Bianco' : (l.responsible || ''), autor: ex.autor || 'cliente', respondeA: +ex.respondeA || 0, at: ex.at || '' };
         })
       };
+      // Paquetes: los cuadros de pago y los comentarios de sus productos apuntan a la tarjeta del paquete
+      const paqDe = {};
+      out.items.forEach(it => { if (it.paquete) { it.paquete.ids.forEach(id => { paqDe[id] = it.id; }); delete it.paquete.ids; } });
+      out.plan.forEach(b => { b.items = Array.from(new Set((b.items || []).map(id => paqDe[id] || id))); });
+      out.respuestas.forEach(r => { if (paqDe[r.itemId]) r.itemId = paqDe[r.itemId]; });
       if (eq) {
         // Vista equipo: fuera todo lo de plata y datos de facturación
         out.equipo = true; out.quien = eq.nombre;
@@ -453,9 +494,12 @@ module.exports = async function handler(req, res) {
       if (decision === 'Cambios solicitados' && !comentario) return res.status(400).json({ ok: false, error: 'Cuéntanos qué cambio quieres.' });
       const itemId = +b.itemId;
       if (!(itemId > 0)) return res.status(400).json({ ok: false, error: 'Producto no válido.' });
-      const it = await sb('items?select=id,item,cat,opt_group&project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + itemId + '&limit=1');
+      const it = await sb('items?select=id,item,cat,opt_group,paquete&project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + itemId + '&limit=1');
       if (!it || !it[0] || it[0].cat === 'Honorarios') return res.status(404).json({ ok: false, error: 'Producto no encontrado.' });
       const prod = it[0], fecha = hoySantiago();
+      // Un paquete se ve como un solo producto: el cliente comenta, pero no aprueba ni descarta producto por producto
+      if (decision && prod.paquete) return res.status(400).json({ ok: false, error: 'Este paquete lo revisamos contigo. Déjanos un comentario.' });
+      if (prod.paquete) prod.item = prod.paquete;
 
       if (decision) {
         const cambio = { client_status: decision === 'Por revisar' ? '' : decision };
