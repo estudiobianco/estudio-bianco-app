@@ -13,7 +13,7 @@
 
 const SB_URL = 'https://iucjhzsnlotojvpyjcfo.supabase.co';
 const DECISIONES = ['Aprobado', 'Cambios solicitados', 'Rechazado', 'Por revisar', '']; // 'Por revisar' = deshacer la respuesta
-const CAMPOS_ITEM = 'id,cat,item,supplier,qty,unit,space,specs,product_url,image_url,delivery_status,client_status,opt_group,opt_sel,opt_rec,sort_order,client_note,order_date,est_delivery,actual_delivery,order_num,delivery_resp,ship_cost,pay_status,p1amt,p2amt,p3amt,p4amt,p1date,p2date,p3date,p4date,p1method,p2method,p3method,p4method,install_date,vence,paquete,paquete_det';
+const CAMPOS_ITEM = 'id,cat,item,supplier,qty,unit,space,specs,product_url,image_url,delivery_status,client_status,opt_group,opt_sel,opt_rec,sort_order,client_note,order_date,est_delivery,actual_delivery,order_num,delivery_resp,ship_cost,pay_status,p1amt,p2amt,p3amt,p4amt,p1date,p2date,p3date,p4date,p1method,p2method,p3method,p4method,install_date,vence,paquete,paquete_det,cuando';
 
 // PAQUETES: los productos con el mismo items.paquete se mandan al portal como UNA sola tarjeta con su total.
 // El detalle (lista de productos) solo va si el estudio activó paquete_det='1'. La tarjeta usa el id del primer producto
@@ -44,7 +44,7 @@ function agruparPaquetes(lista) {
       compra: null, grupo: '', elegida: false, recomendada: false, nota: m.map(x => x.nota).filter(Boolean)[0] || '',
       pagado: cuentan.reduce((a, x) => a + (+x.pagado || 0), 0), llega: fechas('llega').pop() || '', llego: llegaTodo ? (fechas('llego').pop() || '') : '',
       pedido: fechas('pedido')[0] || '', instala: fechas('instala').pop() || '', vence: '',
-      pagos: [].concat.apply([], m.map(x => x.pagos || [])),
+      pagos: [].concat.apply([], m.map(x => x.pagos || [])), cuando: igual('cuando'),
       paquete: { n: m.length, ids: m.map(x => x.id), detalle: m.some(x => x.paqueteDet) ? cuentan.map(x => ({ item: x.item, cant: x.cant, total: (+x.cant || 1) * (+x.precio || 0) + (+x.despacho || 0), espacio: x.espacio, imagen: x.imagen })) : null }
     };
   });
@@ -431,7 +431,7 @@ module.exports = async function handler(req, res) {
         seguimiento: eq ? null : await seguimientoDe(p),
         servicio: eq ? null : await servicioDe(p),
         items: agruparPaquetes(items.map(x => ({
-          paquete: x.paquete || '', paqueteDet: x.paquete_det === '1',
+          paquete: x.paquete || '', paqueteDet: x.paquete_det === '1', cuando: x.cuando || '',
           id: x.id, cat: x.cat || '', item: x.item || '', proveedor: x.supplier || '', cant: x.qty || 1, precio: x.unit || 0, despacho: +x.ship_cost || 0,
           espacio: x.space || '', specs: x.specs || '', link: x.product_url || '', imagen: x.image_url || '',
           entrega: x.delivery_status || 'Por pedir', estado: x.client_status || '',
