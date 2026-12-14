@@ -1963,7 +1963,7 @@ function rC(){
       tr.innerHTML=`
         <td style="${TD}"><div class="opt-c0"><span class="drag-h" draggable="true" data-id="${r.id}" title="Arrastra para mover">⋮⋮</span>${typeof optCasilla==='function'?optCasilla(r):''}<button class="xb" id="${bid}" onclick="abrirFicha(${r.id})" title="Abrir ficha del producto">›</button></div></td>
         <td style="${TD}">${img}</td>
-        <td style="${TD}"><div style="display:flex;align-items:center;gap:4px;">${comprasTab==='desc'?'<button class="xb" title="Reponer al listado" onclick="reponerItem('+r.id+')">↺</button>':''}${typeof optRadio==='function'?optRadio(r):''}${urlIcon}<input type="text" value="${es(r.item)}" onchange="uI(${r.id},'item',this.value)" style="${IS}flex:1;min-width:0;font-weight:500;"></div><div style="display:flex;align-items:center;gap:4px;">${typeof portalCom==='function'?portalCom(r):''}${typeof optChip==='function'?optChip(r):''}${comprasAgrupar==='esp'&&r.cat?'<span class="badge '+catCls(r.cat)+'" title="Categoría" style="font-size:9.5px;padding:0 6px;flex-shrink:0;white-space:nowrap;">'+es(r.cat)+'</span>':''}<input type="text" value="${es(r.supplier)}" list="supplierList" autocomplete="off" placeholder="Proveedor por definir" onchange="uI(${r.id},'supplier',this.value);upsertSupplier(this.value)" style="${IS}height:20px;font-size:11px;color:var(--tx3);flex:1;min-width:0;"></div></td>
+        <td style="${TD}"><div style="display:flex;align-items:center;gap:4px;">${comprasTab==='desc'?'<button class="xb" title="Reponer al listado" onclick="reponerItem('+r.id+')">↺</button>':''}${typeof optRadio==='function'?optRadio(r):''}${urlIcon}<input type="text" value="${es(r.item)}" onchange="uI(${r.id},'item',this.value)" style="${IS}flex:1;min-width:0;font-weight:500;"></div><div style="display:flex;align-items:center;gap:4px;">${typeof portalCom==='function'?portalCom(r):''}${typeof cuandoChip==='function'?cuandoChip(r):''}${typeof optChip==='function'?optChip(r):''}${comprasAgrupar==='esp'&&r.cat?'<span class="badge '+catCls(r.cat)+'" title="Categoría" style="font-size:9.5px;padding:0 6px;flex-shrink:0;white-space:nowrap;">'+es(r.cat)+'</span>':''}<input type="text" value="${es(r.supplier)}" list="supplierList" autocomplete="off" placeholder="Proveedor por definir" onchange="uI(${r.id},'supplier',this.value);upsertSupplier(this.value)" style="${IS}height:20px;font-size:11px;color:var(--tx3);flex:1;min-width:0;"></div></td>
         <td style="${TD}">${selEspacio(r,'row',IS+'padding-right:0;')}</td>
         <td style="${TD}"><input type="number" value="${r.qty}" min="0" onchange="uI(${r.id},'qty',+this.value)" style="${ISN}text-align:center;padding:2px 0;"></td>
         <td style="${TD}"><input type="text" id="uprice-${r.id}" value="${r.unit>0?'$'+r.unit.toLocaleString('es-CL'):''}" placeholder="$0" onfocus="this.value=parseFloat(this.value.replace(/[^0-9]/g,''))||''" onblur="var v=+this.value.replace(/[^0-9]/g,'');uI(${r.id},'unit',v);this.value=v>0?'$'+v.toLocaleString('es-CL'):''" style="${ISN}"></td>
@@ -4629,7 +4629,7 @@ function renderGantt(){
       order_num:r.orderNum||'', ship_cost:+r.shipCost||0, vence:r.vence||'', delivery_resp:r.deliveryResp||'', ship_link:r.shipLink||'',
       image_url:r.imageUrl||'', precio_normal:+r.precioNormal||0, aviso:r.aviso||'', con_caja:!!r.conCaja,
       opt_group:r.optGroup||'', opt_sel:r.optSel?'1':'', opt_rec:r.optRec?'1':'', client_note:r.clientNote||'', sort_order:(r.sortOrder==null||r.sortOrder==='')?null:+r.sortOrder,
-      paquete:r.paquete||'', paquete_det:r.paqueteDet?'1':''
+      paquete:r.paquete||'', paquete_det:r.paqueteDet?'1':'', cuando:r.cuando||''
     };
   }
   // snake_case (Supabase) -> camelCase (app)
@@ -4655,7 +4655,7 @@ function renderGantt(){
       orderNum:x.order_num||'', shipCost:+x.ship_cost||0, vence:x.vence||'', deliveryResp:x.delivery_resp||'', shipLink:x.ship_link||'',
       imageUrl:x.image_url||'', precioNormal:+x.precio_normal||0, aviso:x.aviso||'', conCaja:!!x.con_caja,
       optGroup:x.opt_group||'', optSel:x.opt_sel==='1', optRec:x.opt_rec==='1', clientNote:x.client_note||'', sortOrder:x.sort_order==null?null:+x.sort_order,
-      paquete:x.paquete||'', paqueteDet:x.paquete_det==='1'
+      paquete:x.paquete||'', paqueteDet:x.paquete_det==='1', cuando:x.cuando||''
     };
   }
 
@@ -8518,6 +8518,10 @@ body.nav-mini main{padding-left:24px;padding-right:24px;}
 .paq-in button{border:1px solid var(--bd2);background:#fff;border-radius:99px;padding:3px 10px;font-size:11px;cursor:pointer;color:var(--tx2);font-family:inherit;}
 .paq-in button.paq-cli.on{background:#E8EEF6;border-color:#B9CBE3;color:#1A4A7A;}
 tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
+.cuando-chip{font-size:9.5px;border-radius:99px;padding:1px 7px;white-space:nowrap;flex-shrink:0;cursor:pointer;font-weight:600;}
+.cuando-chip.c-ahora{background:#FBEBD9;color:#A3561B;}
+.cuando-chip.c-despues{background:#ECEAF3;color:#5B5585;}
+.cuando-chip.c-fecha{background:#E8EEF6;color:#1A4A7A;}
 </style>
 <div id="optBar"></div>
 <script>
@@ -8613,6 +8617,7 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
       +(m.length>=2?'<button class="p" onclick="paqAgrupar()" title="Se ven como un solo producto con su total">📦 Agrupar en paquete</button>':'')
       +(ps.length?'<select onchange="if(this.value)paqAgregarA(this.value)"><option value="">Agregar a paquete…</option>'+ps.map(function(g){return '<option value="'+e(g)+'">'+e(g)+'</option>';}).join('')+'</select>':'')
       +(enPaq?'<button onclick="paqSacar()">Sacar del paquete</button>':'')
+      +'<select title="Lo ve el cliente en su portal" onchange="if(this.value)cuandoPoner(this.value)"><option value="">🛒 Cuándo comprar…</option><option value="ahora">⚡ Comprar ahora</option><option value="despues">⏳ Más adelante</option><option value="fecha">📅 Desde una fecha…</option><option value="quitar">Quitar indicación</option></select>'
       +'<button onclick="optLimpiar()">Cancelar</button>';
     b.classList.add('open');
   }
@@ -8724,6 +8729,31 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
     var x=prompt('Nombre del paquete:',n); if(x==null)return; x=x.trim(); if(!x||x===n)return;
     if(paqMiembros(x).length&&!confirm('Ya hay un paquete "'+x+'". ¿Juntar ambos?'))return;
     paqMiembros(n).forEach(function(r){r.paquete=x;}); paqAb[x]=paqAb[n]; delete paqAb[n]; guardar();
+  };
+  // ══ CUÁNDO COMPRAR (14-12-2026): items.cuando = 'ahora' | 'despues' | 'AAAA-MM-DD' (comprar desde esa fecha) | ''.
+  // El cliente lo ve en su portal: etiqueta en cada producto y filtro "Comprar ahora" con su total.
+  function fechaCorta2(f){var p=String(f).split('-');var M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];return p.length===3?(+p[2])+' '+M[+p[1]-1]:f;}
+  window.cuandoChip=function(r){
+    var c=r.cuando||''; if(!c)return '';
+    var t=c==='ahora'?'⚡ Comprar ahora':c==='despues'?'⏳ Más adelante':'📅 Desde '+fechaCorta2(c);
+    return '<span class="cuando-chip c-'+(c==='ahora'||c==='despues'?c:'fecha')+'" title="Lo ve el cliente. Clic para cambiar" onclick="event.stopPropagation();cuandoCiclo('+r.id+')">'+t+'</span>';
+  };
+  window.cuandoCiclo=function(id){
+    var r=(items||[]).find(function(x){return x.id===id;}); if(!r)return;
+    r.cuando=r.cuando==='ahora'?'despues':r.cuando==='despues'?'':'ahora'; guardar();
+    tst(r.cuando==='ahora'?'⚡ Comprar ahora':r.cuando==='despues'?'⏳ Más adelante':'Indicación quitada');
+  };
+  window.cuandoPoner=function(v){
+    var m=marcados(); if(!m.length)return;
+    if(v==='fecha'){
+      var f=prompt('¿Desde qué fecha debe comprarlo? (día-mes-año, ej: 15-01-2027)',''); if(f==null){pintarBarra();return;}
+      var x=String(f).trim().match(/^(\d{1,2})[-\/.](\d{1,2})[-\/.](\d{2,4})$/);
+      if(!x){alert('No entendí la fecha. Escríbela así: 15-01-2027');pintarBarra();return;}
+      var a=+x[3]<100?2000+(+x[3]):+x[3]; v=a+'-'+('0'+x[2]).slice(-2)+'-'+('0'+x[1]).slice(-2);
+    }
+    if(v==='quitar')v='';
+    m.forEach(function(r){r.cuando=v;}); sel={}; guardar(); pintarBarra();
+    tst(!v?'Indicación quitada':(v==='ahora'?'⚡ ':v==='despues'?'⏳ ':'📅 ')+m.length+' producto'+(m.length===1?'':'s')+' marcado'+(m.length===1?'':'s')+'. El cliente lo ve en su portal.');
   };
   window.paqDetalle=function(n){
     var m=paqMiembros(n), on=!m.some(function(r){return r.paqueteDet;});
