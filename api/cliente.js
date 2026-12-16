@@ -45,7 +45,7 @@ function agruparPaquetes(lista) {
       pagado: cuentan.reduce((a, x) => a + (+x.pagado || 0), 0), llega: fechas('llega').pop() || '', llego: llegaTodo ? (fechas('llego').pop() || '') : '',
       pedido: fechas('pedido')[0] || '', instala: fechas('instala').pop() || '', vence: '',
       pagos: [].concat.apply([], m.map(x => x.pagos || [])), cuando: igual('cuando'),
-      paquete: { n: m.length, ids: m.map(x => x.id), detalle: m.some(x => x.paqueteDet) ? cuentan.map(x => ({ item: x.item, cant: x.cant, total: (+x.cant || 1) * (+x.precio || 0) + (+x.despacho || 0), espacio: x.espacio, imagen: x.imagen })) : null }
+      paquete: { n: m.length, ids: m.map(x => x.id), detalle: m.some(x => x.paqueteDet) ? cuentan.map(x => ({ item: x.item, cant: x.cant, total: (+x.cant || 1) * (+x.precio || 0) + (+x.despacho || 0), espacio: x.espacio, imagen: x.imagen, link: x.link })) : null }
     };
   });
 }
@@ -297,8 +297,17 @@ async function compra(p, b, res) {
   const itemId = +b.itemId, fecha = limpio(b.fecha, 10), entrega = limpio(b.entrega, 10), orden = limpio(b.orden, 60), com = limpio(b.comentario, 1000), nombre = limpio(b.nombre, 80) || 'Cliente';
   const esFecha = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
   if (!(itemId > 0) || !esFecha(fecha) || (entrega && !esFecha(entrega))) return res.status(400).json({ ok: false, error: 'Revisa las fechas.' });
-  const it = await sb('items?select=id,item,cat,delivery_status,track_note,unit,p1amt,p2amt,p3amt,p4amt&project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + itemId + '&limit=1');
+  const campos = 'items?select=id,item,cat,delivery_status,track_note,unit,p1amt,p2amt,p3amt,p4amt,paquete,order_date,client_status,opt_group,opt_sel&project_id=eq.' + encodeURIComponent(p.id);
+  const it = await sb(campos + '&id=eq.' + itemId + '&limit=1');
   if (!it || !it[0] || it[0].cat === 'Honorarios') return res.status(404).json({ ok: false, error: 'Producto no encontrado.' });
+  // Paquete (16-12-2026): la compra vale para todos sus productos que falten por comprar; sin precio ni despacho, que son por producto
+  const paq = it[0].paquete || '';
+  let lista = [it[0]];
+  if (paq) {
+    lista = ((await sb(campos + '&paquete=eq.' + encodeURIComponent(paq) + '&cat=neq.Honorarios')) || []).filter(x => !x.order_date && x.client_status !== 'Rechazado' && !(x.opt_group && x.opt_sel !== '1'));
+    if (!lista.length) return res.status(400).json({ ok: false, error: 'Esta compra ya estaba registrada.' });
+    b.precio = ''; b.despacho = '';
+  }
   // Precio que pagó el cliente (por unidad, opcional): reemplaza el precio del listado
   const precio = Math.round(+String(b.precio || '').replace(/[^0-9]/g, '') || 0);
   const conPrecio = precio > 0 && precio < 1e10 && precio !== +it[0].unit;
@@ -306,18 +315,20 @@ async function compra(p, b, res) {
   const despacho = Math.round(+String(b.despacho || '').replace(/[^0-9]/g, '') || 0);
   const conDespacho = despacho > 0 && despacho < 1e9;
   const nota = 'Comprado por el cliente (' + nombre + ') el ' + fecha + (orden ? ' · orden ' + orden : '') + (conPrecio ? ' · pagó $' + precio.toLocaleString('es-CL') + ' (antes $' + (+it[0].unit || 0).toLocaleString('es-CL') + ')' : '') + (conDespacho ? ' · despacho $' + despacho.toLocaleString('es-CL') : '') + (com ? ' · ' + com : '');
-  const cambio = { order_date: fecha, delivery_resp: 'Cliente', order_num: orden, track_note: ((it[0].track_note || '') + (it[0].track_note ? '\n' : '') + nota).slice(0, 4000) };
-  if (conPrecio) cambio.unit = precio;
-  if (conDespacho) cambio.ship_cost = despacho;
-  // Lo pagó el cliente directo a la tienda: queda pagado (si el estudio no registró pagos propios)
-  const pagosEstudio = ['p1amt', 'p2amt', 'p3amt', 'p4amt'].reduce((a, k) => a + (+it[0][k] || 0), 0);
-  if (!pagosEstudio) cambio.pay_status = 'Pagado';
-  if (entrega) cambio.est_delivery = entrega;
-  if (!it[0].delivery_status || it[0].delivery_status === 'Por pedir') cambio.delivery_status = 'Pedido confirmado';
-  await sb('items?project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + itemId, { method: 'PATCH', headers: H({ Prefer: 'return=minimal' }), body: JSON.stringify(cambio) });
+  await Promise.all(lista.map(x => {
+    const cambio = { order_date: fecha, delivery_resp: 'Cliente', order_num: orden, track_note: ((x.track_note || '') + (x.track_note ? '\n' : '') + nota).slice(0, 4000) };
+    if (conPrecio) cambio.unit = precio;
+    if (conDespacho) cambio.ship_cost = despacho;
+    // Lo pagó el cliente directo a la tienda: queda pagado (si el estudio no registró pagos propios)
+    const pagosEstudio = ['p1amt', 'p2amt', 'p3amt', 'p4amt'].reduce((a, k) => a + (+x[k] || 0), 0);
+    if (!pagosEstudio) cambio.pay_status = 'Pagado';
+    if (entrega) cambio.est_delivery = entrega;
+    if (!x.delivery_status || x.delivery_status === 'Por pedir') cambio.delivery_status = 'Pedido confirmado';
+    return sb('items?project_id=eq.' + encodeURIComponent(p.id) + '&id=eq.' + x.id, { method: 'PATCH', headers: H({ Prefer: 'return=minimal' }), body: JSON.stringify(cambio) });
+  }));
   await sb('logs', { method: 'POST', headers: H({ Prefer: 'return=minimal' }), body: JSON.stringify({
     id: Date.now() * 10 + Math.floor(Math.random() * 10), project_id: p.id, date: hoySantiago(), type: 'Nota general',
-    title: ('Cliente compró: ' + (it[0].item || 'producto')).slice(0, 200), description: nota + (entrega ? ' · entrega aprox. ' + entrega : ''),
+    title: ('Cliente compró: ' + (paq ? paq + ' (' + lista.length + ' productos)' : it[0].item || 'producto')).slice(0, 200), description: nota + (entrega ? ' · entrega aprox. ' + entrega : ''),
     commits: '', responsible: nombre, due_date: '', status: 'Completada', amount: 0, category: 'cliente', item_id: itemId,
     extra: JSON.stringify({ cliente: true, compra: { fecha: fecha, entrega: entrega, orden: orden, precio: conPrecio ? precio : 0, despacho: conDespacho ? despacho : 0 }, autor: 'cliente', at: new Date().toISOString() })
   }) });
@@ -459,7 +470,8 @@ module.exports = async function handler(req, res) {
         // Vista equipo: fuera todo lo de plata y datos de facturación
         out.equipo = true; out.quien = eq.nombre;
         out.proyecto.facturacion = ''; out.plan = []; out.abonos = [];
-        out.items.forEach(it => { it.pagado = 0; it.pagos = []; it.vence = ''; });
+        // pagEst (0 nada, 1 en parte, 2 completo): solo para que "Por comprar" se vea igual que al cliente, sin montos pagados
+        out.items.forEach(it => { const tot = (+it.cant || 1) * (+it.precio || 0) + (+it.despacho || 0); it.pagEst = tot > 0 && it.pagado >= tot ? 2 : it.pagado > 0 ? 1 : 0; it.pagado = 0; it.pagos = []; it.vence = ''; });
       }
       if (obra) {
         // Portal de obra (contratistas y mueblistas): SOLO planos, renders y recorrido 3D. Nada de listado,
