@@ -105,6 +105,38 @@ h2.prov-t{font-size:17px;margin:22px 6px 10px;}
 .ahora-av b{font-weight:600;}
 .ahora-av span{margin-left:auto;white-space:nowrap;font-size:12.5px;}
 .ahora-av:hover{background:#FBEFE1;}
+.tabs button.t-comprar{background:#C4672A;color:#fff;font-weight:600;}
+.tabs button.t-comprar i{color:rgba(255,255,255,.85);}
+.tabs button.t-comprar.on{background:#8F4515;}
+.tc-top{margin:10px 6px 14px;}
+.tc-top h2{font-size:22px;font-weight:600;margin:0 0 4px;}
+.tc-top p{margin:0;color:var(--ink2);font-size:14px;}
+.tc-top b{color:var(--ink);}
+.tc-seg{margin-bottom:14px;}
+.tc{background:var(--card);border-radius:20px;box-shadow:var(--sh);padding:18px;margin:0 0 14px;}
+.tc-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;}
+.tc-h h3{font-size:18px;font-weight:600;margin:0;}
+.tc-h small{color:var(--ink3);font-size:12.5px;}
+.tc-h>b{font:600 16px/1.3 var(--fd);white-space:nowrap;}
+.tc-ct{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:12.5px;}
+.tc-ct a{color:var(--ink2);text-decoration:underline;text-underline-offset:2px;}
+.tc-it{display:grid;grid-template-columns:56px 1fr auto;gap:4px 12px;align-items:start;border-top:1px solid var(--line);padding-top:14px;margin-top:14px;}
+.tc-ph{width:56px;height:56px;border:0;border-radius:12px;background:var(--card2);padding:0;overflow:hidden;cursor:pointer;}
+.tc-ph img{width:100%;height:100%;object-fit:cover;display:block;}
+.tc-tx{min-width:0;}
+.tc-tx b{display:block;font-weight:500;font-size:14px;line-height:1.35;color:var(--ink);overflow-wrap:anywhere;}
+.tc-tx span{font-size:12.5px;color:var(--ink3);}
+.tc-bd{margin-top:5px;}
+.tc-bd .badge{position:static;font-size:11px;}
+.tc-it em{font:500 14px/1.35 var(--fd);white-space:nowrap;}
+.tc-det{grid-column:2/4;background:var(--card2);border-radius:12px;padding:4px 12px;margin-top:6px;}
+.tc-det>div{display:flex;justify-content:space-between;gap:12px;padding:8px 0;font-size:12.5px;line-height:1.35;color:var(--ink2);}
+.tc-det>div+div{border-top:1px solid var(--line);}
+.tc-det small{color:var(--ink3);font-size:11.5px;white-space:nowrap;}
+.tc-det a{white-space:nowrap;color:var(--ink);}
+.tc-ac{grid-column:2/4;display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;}
+.tc-ac a,.tc-ac button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:9px 14px;font:500 12.5px/1 var(--fd);color:var(--ink2);text-decoration:none;cursor:pointer;}
+.tc-ac button{background:#EEF5F0;border-color:#D3E6D9;color:var(--verde);}
 .chip.chip-ahora{border-color:#F1D7BC;color:#A3561B;}
 .chip.chip-ahora.on{background:#A3561B;border-color:#A3561B;color:#fff;}
 .recb{font:600 10.5px/1 var(--fd);border-radius:999px;padding:6px 9px;background:#fff;color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.08);}
@@ -656,7 +688,7 @@ html{overflow-x:clip;}
   var D=null, filtro='', agrupar='esp', pend=null;
   // Siempre parte viendo por espacio (no se recuerda la vista por categoría)
   try{localStorage.removeItem('ebc_agrupar');}catch(e){}
-  var vista='compras'; try{var _v=localStorage.getItem('ebc_vista');if(['prov','lamina','render','cotizacion','avance','pagos','recorrido'].indexOf(_v)>=0)vista=_v;}catch(e){}
+  var vista='compras'; try{var _v=localStorage.getItem('ebc_vista');if(['prov','lamina','render','cotizacion','avance','pagos','recorrido','comprar'].indexOf(_v)>=0)vista=_v;}catch(e){}
   function e(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   function m(n){return '$'+Math.round(n).toLocaleString('es-CL');}
   function fuera(it){return it.grupo&&!it.elegida;}
@@ -740,6 +772,8 @@ html{overflow-x:clip;}
   function avisoAlEntrar(){
     var n=novedades(), filas=[];
     if(n.resp)filas.push(['💬','Te respondimos '+(n.resp===1?'un comentario':n.resp+' comentarios'),'Leer',"ebNovCerrar();ebV('compras');setTimeout(function(){var a=document.getElementById('avResp');if(a)a.scrollIntoView({block:'center',behavior:'smooth'});},200)"]);
+    var nAh=nProd((D.items||[]).filter(function(it){return cuandoDe(it)==='ahora';}));
+    if(nAh)filas.push(['🛒',nAh+' producto'+(nAh===1?'':'s')+' para comprar ahora','Ver',"ebNovCerrar();ebComp('ahora');ebV('comprar')"]);
     if(n.lam)filas.push(['📐',(n.lam===1?'Una lámina nueva':n.lam+' láminas nuevas')+' para revisar','Ver',"ebNovCerrar();ebV('lamina')"]);
     if(n.ren)filas.push(['🖼',(n.ren===1?'Un render nuevo':n.ren+' renders nuevos')+' para revisar','Ver',"ebNovCerrar();ebV('render')"]);
     if(n.etapa)filas.push(['✨','Tu proyecto avanzó a: '+n.etapa,'Ver',"ebNovCerrar();ebV('avance')"]);
@@ -873,6 +907,7 @@ html{overflow-x:clip;}
     // "Planos y renders" es una sola pestaña: se abre si hay láminas O renders (antes exigía láminas y no abría con solo renders)
     if(((vista==='lamina'||vista==='render')&&!nLam&&!nRen)||(vista==='cotizacion'&&!nCot)||(vista==='prov'&&!nProv))vista='compras';
     if(vista==='avance'&&!D.seguimiento)vista='compras';
+    var nFalta=D.obra?[]:its.filter(faltaComprar), ahora=nFalta.filter(function(it){return cuandoDe(it)==='ahora';}); if(vista==='comprar'&&!nFalta.length)vista='compras';
     var conPagos=!EQ&&hayPagos(); if(vista==='pagos'&&!conPagos)vista='compras';
     // Cabecera calma: logo chico y portada con el último render del proyecto (como la pantalla "Proyecto" de la app)
     colorProyecto();
@@ -895,8 +930,9 @@ html{overflow-x:clip;}
     if(vista==='recorrido'&&!nRec)vista='compras';
     if(OB&&['lamina','recorrido'].indexOf(vista)<0)vista=(nLam||nRen)?'lamina':(nRec?'recorrido':'lamina');
     h+=OB?'<div class="tabs">'+(nLam||nRen?tab('lamina','Planos y renders',nLam+nRen):'')+(nRec?tab('recorrido','Recorrido 3D'):'')+'</div>'
-      :'<div class="tabs">'+tab('compras','Listado de compras')+(conPagos?tab('pagos','Pagos'):'')+(D.seguimiento?tab('avance','Cómo va tu proyecto'):'')+(nLam||nRen?tab('lamina','Planos y renders',nLam+nRen):'')+(nRec?tab('recorrido','Recorrido 3D'):'')+(nCot?tab('cotizacion','Cotizaciones',nCot):'')+(nProv?tab('prov','Agenda proveedores',nProv):'')+'</div>';
+      :'<div class="tabs">'+tab('compras','Listado de compras')+(nFalta.length?tab('comprar','🛒 Por comprar',nProd(ahora.length?ahora:nFalta)).replace('class="','class="t-comprar '):'')+(conPagos?tab('pagos','Pagos'):'')+(D.seguimiento?tab('avance','Cómo va tu proyecto'):'')+(nLam||nRen?tab('lamina','Planos y renders',nLam+nRen):'')+(nRec?tab('recorrido','Recorrido 3D'):'')+(nCot?tab('cotizacion','Cotizaciones',nCot):'')+(nProv?tab('prov','Agenda proveedores',nProv):'')+'</div>';
     var pie='<footer><b>Estudio Bianco®</b> · Plataforma de gestión de proyectos de diseño y desarrollo exclusivo de Estudio Bianco.<br>Estudio Bianco es una marca registrada. Este contenido es confidencial y de uso exclusivo del cliente; prohibida su reproducción total o parcial.</footer>';
+    if(vista==='comprar'){h+=htmlComprar()+pie;document.getElementById('app').innerHTML=h;barra(false);refrescarPanel();return;}
     if(vista==='pagos'){h+=htmlPagos(total,pagado)+pie;document.getElementById('app').innerHTML=h;barra(false);return;}
     if(vista==='avance'){h+=htmlAvance()+pie;document.getElementById('app').innerHTML=h;barra(false);return;}
     if(vista==='prov'){h+=htmlProveedores()+pie;document.getElementById('app').innerHTML=h;barra(false);return;}
@@ -917,22 +953,19 @@ html{overflow-x:clip;}
     // "Todos" no muestra lo descartado: los descartados se ven solo en su filtro
     cuenta['']=its.length-(cuenta['Rechazado']||0);
     var F=[['','Todos'],['Por revisar','Por revisar'],['Aprobado','Aprobados'],['Cambios solicitados','Con cambios'],['Rechazado','Descartados']];
-    // Comprar ahora (lo marca el estudio): aviso arriba con el total y su propio filtro
-    var ahora=its.filter(function(it){return cuandoDe(it)==='ahora';}), totAhora=ahora.reduce(function(a,it){return a+sub(it)-Math.min(+it.pagado||0,sub(it));},0);
-    if(ahora.length){
-      cuenta['__ahora']=ahora.length; F.splice(1,0,['__ahora','⚡ Comprar ahora']);
-      if(filtro!=='__ahora')h+='<button class="ahora-av" onclick="ebF(\'__ahora\')">⚡ <span style="margin:0;white-space:normal;font-size:13.5px;"><b>Para comprar ahora: '+ahora.length+' producto'+(ahora.length===1?'':'s')+'</b>'+(totAhora>0?' · '+m(totAhora):'')+'</span><span>Ver ›</span></button>';
-    }else if(filtro==='__ahora')filtro='';
-    h+='<div class="bar">'+F.map(function(f){return '<button class="chip'+(filtro===f[0]?' on':'')+(f[0]==='Rechazado'?' chip-desc':'')+(f[0]==='__ahora'?' chip-ahora':'')+'" onclick="ebF(\''+f[0]+'\')">'+(f[0]==='Rechazado'?'Ver descartados':f[1])+'<i>'+(cuenta[f[0]]||0)+'</i></button>';}).join('')
-      +'<span class="sp"></span><select class="ag" onchange="ebA(this.value)"><option value="esp"'+(agrupar==='esp'?' selected':'')+'>Ver por espacio</option><option value="cat"'+(agrupar==='cat'?' selected':'')+'>Ver por categoría</option></select></div>';
-    var lista=its.filter(function(it){return filtro==='__ahora'?cuandoDe(it)==='ahora':filtro?est(it)===filtro:est(it)!=='Rechazado';});
-    if(filtro==='__ahora')h+='<p class="meta" style="margin:0 6px 10px;">Estos productos conviene comprarlos ahora'+(totAhora>0?': suman '+m(totAhora)+' por pagar':'')+'. Lo demás puede esperar; te avisamos cuándo.</p>';
+    // Comprar ahora (lo marca el estudio): aviso arriba que lleva a la pestaña "Por comprar", separada por tienda
+    var totAhora=ahora.reduce(function(a,it){return a+sub(it)-Math.min(+it.pagado||0,sub(it));},0);
+    if(ahora.length)h+='<button class="ahora-av" onclick="ebComp(\'ahora\');ebV(\'comprar\')">⚡ <span style="margin:0;white-space:normal;font-size:13.5px;"><b>Para comprar ahora: '+nProd(ahora)+' producto'+(nProd(ahora)===1?'':'s')+'</b>'+(totAhora>0?' · '+m(totAhora):'')+'</span><span>Ver por tienda ›</span></button>';
+    h+='<div class="bar">'+F.map(function(f){return '<button class="chip'+(filtro===f[0]?' on':'')+(f[0]==='Rechazado'?' chip-desc':'')+'" onclick="ebF(\''+f[0]+'\')">'+(f[0]==='Rechazado'?'Ver descartados':f[1])+'<i>'+(cuenta[f[0]]||0)+'</i></button>';}).join('')
+      +'<span class="sp"></span><select class="ag" onchange="ebA(this.value)"><option value="esp"'+(agrupar==='esp'?' selected':'')+'>Ver por espacio</option><option value="cat"'+(agrupar==='cat'?' selected':'')+'>Ver por categoría</option><option value="tienda"'+(agrupar==='tienda'?' selected':'')+'>Ver por tienda</option></select></div>';
+    var lista=its.filter(function(it){return filtro?est(it)===filtro:est(it)!=='Rechazado';});
     if(filtro==='Rechazado'&&lista.length)h+='<p class="meta" style="margin:0 0 10px;">Estos son los productos que descartaste. Si cambias de opinión, toca "Aprobar" o vuelve a tocar "Descartar" para que queden por revisar.</p>';
     if(!lista.length)h+='<div class="msg" style="padding:40px;">No hay productos en este filtro.</div>';
     var secs={}, orden=[];
     var nomEsp={}; its.forEach(function(it){var s=String(it.espacio||'').trim().replace(/\s+/g,' ');if(!s)return;var k=s.toLowerCase();if(!nomEsp[k]||(s[0]===s[0].toUpperCase()&&nomEsp[k][0]!==nomEsp[k][0].toUpperCase()))nomEsp[k]=s;});
     // El arte va siempre en su propia sección al final (también en la vista por espacio)
-    lista.forEach(function(it){var s=it.cat==='Arte'?'Arte':agrupar==='esp'?(nomEsp[String(it.espacio||'').trim().replace(/\s+/g,' ').toLowerCase()]||'Otros'):(it.cat||'Otros');if(!secs[s]){secs[s]=[];orden.push(s);}secs[s].push(it);});
+    lista.forEach(function(it){var s=agrupar==='tienda'?tiendaDe(it):it.cat==='Arte'?'Arte':agrupar==='esp'?(nomEsp[String(it.espacio||'').trim().replace(/\s+/g,' ').toLowerCase()]||'Otros'):(it.cat||'Otros');if(!secs[s]){secs[s]=[];orden.push(s);}secs[s].push(it);});
+    if(agrupar==='tienda')orden.sort(function(a,b){return (a==='Tienda por definir')-(b==='Tienda por definir')||a.localeCompare(b,'es');});
     if(agrupar==='esp')orden.sort(function(a,b){return (a==='Otros')-(b==='Otros')||a.localeCompare(b,'es');});
     orden.sort(function(a,b){return (a==='Arte')-(b==='Arte');});
     orden.forEach(function(s){
@@ -1050,10 +1083,50 @@ html{overflow-x:clip;}
   function cuandoDe(it){
     var c=it.cuando||''; if(!c||fuera(it)||est(it)==='Rechazado')return '';
     if((it.compra&&it.compra.fecha)||it.pedido||it.llego||(it.entrega&&it.entrega!=='Por pedir'))return '';
-    if(sub(it)>0&&+it.pagado>=sub(it))return '';
+    if(pagEst(it)===2)return '';
     if(c==='ahora'||c==='despues')return c;
     return /^\d{4}-\d{2}-\d{2}$/.test(c)?(c<=hoyISO()?'ahora':'fecha'):'';
   }
+  // Cuánto va pagado: 0 nada, 1 en parte, 2 completo (la vista equipo no recibe montos, solo este número)
+  function pagEst(it){if(it.pagEst!=null)return it.pagEst;return sub(it)>0&&+it.pagado>=sub(it)?2:(+it.pagado>0?1:0);}
+  // ══ POR COMPRAR (16-12-2026): lo que falta comprar, separado por tienda.
+  // Entra lo que el estudio marcó (cuándo comprar) y lo que aún no se pide ni tiene pagos.
+  var compModo='';
+  function nProd(a){return a.reduce(function(n,it){return n+(it.paquete?+it.paquete.n||1:1);},0);} // un paquete cuenta todos sus productos
+  function faltaComprar(it){return !!cuandoDe(it)||(porComprar(it)&&pagEst(it)===0);}
+  function tiendaDe(it){
+    var s=String(it.proveedor||'').trim().replace(/\s+/g,' '); if(!s)return 'Tienda por definir';
+    if(it.paquete&&s.toLowerCase()==='varios')return 'Varias tiendas';
+    return s.toLocaleLowerCase('es').replace(/(^|[\s&\/(-])([^\s&\/(-])/g,function(_,a,b){return a+b.toLocaleUpperCase('es');});
+  }
+  function htmlComprar(){
+    var falta=D.items.filter(faltaComprar), ahora=falta.filter(function(it){return cuandoDe(it)==='ahora';});
+    var modo=ahora.length?(compModo||'ahora'):'todo', lista=modo==='ahora'?ahora:falta;
+    var suma=function(a){return a.reduce(function(x,it){return x+Math.max(0,sub(it)-(+it.pagado||0));},0);};
+    var T={}, ord=[];
+    lista.forEach(function(it){var s=tiendaDe(it);if(!T[s]){T[s]=[];ord.push(s);}T[s].push(it);});
+    var fin=function(s){return s==='Tienda por definir'?2:s==='Varias tiendas'?1:0;}, peso=function(it){var c=cuandoDe(it);return c==='ahora'?0:c==='fecha'?2:c==='despues'?3:1;};
+    var urg=function(s){return T[s].some(function(it){return cuandoDe(it)==='ahora';})?0:1;};
+    ord.sort(function(a,b){return fin(a)-fin(b)||urg(a)-urg(b)||a.localeCompare(b,'es');});
+    var tot=suma(lista), h='<div class="tc-top"><h2>'+(modo==='ahora'?'Para comprar ahora':'Todo lo que falta comprar')+'</h2><p>'+nProd(lista)+' producto'+(nProd(lista)===1?'':'s')+' en '+ord.length+' tienda'+(ord.length===1?'':'s')+(tot>0?' · <b>'+m(tot)+'</b>':'')+'</p></div>';
+    if(ahora.length&&falta.length>ahora.length)h+='<div class="bar tc-seg"><button class="chip chip-ahora'+(modo==='ahora'?' on':'')+'" onclick="ebComp(\'ahora\')">⚡ Comprar ahora<i>'+nProd(ahora)+'</i></button><button class="chip'+(modo==='todo'?' on':'')+'" onclick="ebComp(\'todo\')">Todo lo que falta<i>'+nProd(falta)+'</i></button></div>';
+    ord.forEach(function(s){
+      var arr=T[s].slice().sort(function(a,b){return peso(a)-peso(b);}), st=suma(arr), clave=String(arr[0].proveedor||'').trim().toLowerCase();
+      var p=(D.proveedores||[]).find(function(x){return String(x.nombre||'').trim().toLowerCase()===clave;})||{}, web=String(p.web||'').trim(), wurl=web?(/^https?:\/\//i.test(web)?web:'https://'+web):'';
+      h+='<section class="tc"><div class="tc-h"><div><h3>'+e(s)+'</h3><small>'+nProd(arr)+' producto'+(nProd(arr)===1?'':'s')+'</small></div><b>'+(st>0?m(st):'')+'</b></div>'
+        +(wurl||p.telefono?'<div class="tc-ct">'+(wurl?'<a href="'+e(wurl)+'" target="_blank" rel="noopener">Ir a la tienda ↗</a>':'')+(p.telefono?'<a href="tel:'+e(p.telefono.replace(/[^\d+]/g,''))+'">☎ '+e(p.telefono)+'</a>':'')+'</div>':'')
+        +arr.map(function(it){return filaCompra(it,modo);}).join('')+'</section>';
+    });
+    return h;
+  }
+  function filaCompra(it,modo){
+    var pq=it.paquete, det=(pq&&pq.detalle)||[], c=cuandoDe(it);
+    var h='<div class="tc-it"><button class="tc-ph" onclick="ebPanel('+it.id+')" title="Ver el detalle">'+(it.imagen?'<img src="'+e(it.imagen)+'" alt="" loading="lazy">':'')+'</button><div class="tc-tx"><b>'+(pq?'📦 ':'')+e(it.item)+'</b><span>'
+      +[pq?pq.n+' productos':(+it.cant>1?it.cant+' unidades':''),it.espacio?e(it.espacio):''].filter(Boolean).join(' · ')+'</span>'+(modo==='todo'&&c?'<div class="tc-bd">'+badgeCompra(it)+'</div>':'')+'</div><em>'+(sub(it)>0?m(sub(it)):'Por cotizar')+'</em>';
+    if(det.length)h+='<div class="tc-det">'+det.map(function(x){return '<div><span>'+(+x.cant>1?x.cant+' × ':'')+e(cap(x.item))+(x.espacio?' <small>'+e(cap(x.espacio))+'</small>':'')+'</span>'+(urlOk(x.link)?'<a href="'+e(x.link)+'" target="_blank" rel="noopener">Ver ↗</a>':'')+'</div>';}).join('')+'</div>';
+    return h+'<div class="tc-ac">'+(urlOk(it.link)?'<a href="'+e(it.link)+'" target="_blank" rel="noopener">Ver producto ↗</a>':'')+(EQ?'':'<button onclick="ebCompra('+it.id+')">✓ Ya lo compré</button>')+'</div></div>';
+  }
+  window.ebComp=function(x){compModo=x;pintar();};
   function badgeCompra(it){
     var c=cuandoDe(it);
     if(c==='ahora')return '<span class="badge b-ahora">⚡ Comprar ahora</span>';
@@ -1471,11 +1544,11 @@ html{overflow-x:clip;}
     var it=D.items.find(function(x){return x.id===id;}); if(!it)return;
     nombrePara(function(){
       var ov=document.getElementById('compOv'), hoy=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
-      ov.querySelector('.cuerpo').innerHTML='<h3>Registrar tu compra</h3><p style="color:var(--tx2);font-size:13px;margin-bottom:6px;">'+e(it.item)+' · El estudio recibe estos datos para hacer el seguimiento de la entrega.</p>'
+      ov.querySelector('.cuerpo').innerHTML='<h3>Registrar tu compra</h3><p style="color:var(--tx2);font-size:13px;margin-bottom:6px;">'+e(it.item)+(it.paquete?' ('+it.paquete.n+' productos)':'')+' · El estudio recibe estos datos para hacer el seguimiento de la entrega.</p>'
         +'<label>¿Cuándo lo compraste?</label><input type="date" id="cFecha" value="'+e(it.compra&&it.compra.fecha||hoy)+'">'
         +'<label>Fecha probable de entrega o despacho (si la sabes)</label><input type="date" id="cEntrega" value="'+e(it.compra&&it.compra.entrega||'')+'">'
-        +'<label>¿Cuánto pagaste? (precio por unidad, opcional)</label><input id="cPrecio" inputmode="numeric" maxlength="14" placeholder="Ej: 332.990">'
-        +'<label>Costo de despacho (opcional)</label><input id="cDesp" inputmode="numeric" maxlength="12" placeholder="Ej: 15.990" value="'+(+it.despacho>0?(+it.despacho).toLocaleString('es-CL'):'')+'">'
+        +'<div'+(it.paquete?' style="display:none;"':'')+'><label>¿Cuánto pagaste? (precio por unidad, opcional)</label><input id="cPrecio" inputmode="numeric" maxlength="14" placeholder="Ej: 332.990">'
+        +'<label>Costo de despacho (opcional)</label><input id="cDesp" inputmode="numeric" maxlength="12" placeholder="Ej: 15.990" value="'+(+it.despacho>0?(+it.despacho).toLocaleString('es-CL'):'')+'"></div>'
         +'<label>N° de orden o boleta (opcional)</label><input id="cOrden" maxlength="60" value="'+e(it.compra&&it.compra.orden||'')+'">'
         +'<label>Comentario (opcional)</label><textarea id="cCom" maxlength="1000" placeholder="Ej: lo compré en la tienda de Talca, me cobraron despacho aparte…"></textarea>'
         +'<div class="err" id="cErr"></div><div class="bt"><button onclick="ebCerrarComp()">Cancelar</button><button class="p" id="cOk" onclick="ebEnviarCompra('+it.id+')">Guardar</button></div>';
