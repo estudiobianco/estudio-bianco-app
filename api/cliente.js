@@ -297,14 +297,14 @@ async function compra(p, b, res) {
   const itemId = +b.itemId, fecha = limpio(b.fecha, 10), entrega = limpio(b.entrega, 10), orden = limpio(b.orden, 60), com = limpio(b.comentario, 1000), nombre = limpio(b.nombre, 80) || 'Cliente';
   const esFecha = d => /^\d{4}-\d{2}-\d{2}$/.test(d);
   if (!(itemId > 0) || !esFecha(fecha) || (entrega && !esFecha(entrega))) return res.status(400).json({ ok: false, error: 'Revisa las fechas.' });
-  const campos = 'items?select=id,item,cat,delivery_status,track_note,unit,p1amt,p2amt,p3amt,p4amt,paquete,order_date,client_status,opt_group,opt_sel&project_id=eq.' + encodeURIComponent(p.id);
+  const campos = 'items?select=id,item,cat,delivery_status,track_note,unit,p1amt,p2amt,p3amt,p4amt,paquete,order_date,client_status,opt_group,opt_sel,pay_status&project_id=eq.' + encodeURIComponent(p.id);
   const it = await sb(campos + '&id=eq.' + itemId + '&limit=1');
   if (!it || !it[0] || it[0].cat === 'Honorarios') return res.status(404).json({ ok: false, error: 'Producto no encontrado.' });
   // Paquete (16-12-2026): la compra vale para todos sus productos que falten por comprar; sin precio ni despacho, que son por producto
   const paq = it[0].paquete || '';
   let lista = [it[0]];
   if (paq) {
-    lista = ((await sb(campos + '&paquete=eq.' + encodeURIComponent(paq) + '&cat=neq.Honorarios')) || []).filter(x => !x.order_date && x.client_status !== 'Rechazado' && !(x.opt_group && x.opt_sel !== '1'));
+    lista = ((await sb(campos + '&paquete=eq.' + encodeURIComponent(paq) + '&cat=neq.Honorarios')) || []).filter(x => !x.order_date && x.client_status !== 'Rechazado' && x.pay_status !== 'Devuelto' && !(x.opt_group && x.opt_sel !== '1'));
     if (!lista.length) return res.status(400).json({ ok: false, error: 'Esta compra ya estaba registrada.' });
     b.precio = ''; b.despacho = '';
   }
@@ -425,7 +425,8 @@ module.exports = async function handler(req, res) {
         if (!a.p) return negar(res, a);
         p = a.p; obra = a.obra || null;
       }
-      const items = (await sb('items?select=' + CAMPOS_ITEM + '&project_id=eq.' + encodeURIComponent(p.id) + '&cat=neq.Honorarios&order=id')) || [];
+      // Devueltos (23-12-2026): no se muestran; en un cambio el cliente ve el producto nuevo con lo ya pagado
+      const items = ((await sb('items?select=' + CAMPOS_ITEM + '&project_id=eq.' + encodeURIComponent(p.id) + '&cat=neq.Honorarios&order=id')) || []).filter(x => x.pay_status !== 'Devuelto');
       // mismo orden manual que en la app del estudio (sin orden guardado, el de creación)
       items.sort((a, b) => (a.sort_order == null ? a.id : a.sort_order) - (b.sort_order == null ? b.id : b.sort_order));
       const provs = await proveedoresDe(items);
