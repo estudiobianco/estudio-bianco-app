@@ -260,6 +260,7 @@ td input[type=number]{text-align:right;font-family:"DM Mono",monospace;}
 .fp-mov .amt{font-family:var(--serif);font-size:14px;min-width:86px;font-variant-numeric:tabular-nums;}
 .fp-mov .meta{flex:1;color:var(--tx2);font-size:11.5px;line-height:1.45;}
 .fp-mov .acts button{background:none;border:none;cursor:pointer;font-size:12px;color:var(--tx3);padding:2px 4px;}
+.fp-btn2{width:100%;padding:9px;background:var(--s2);color:var(--tx);border:1px solid var(--bd);border-radius:var(--rs);font-size:13px;cursor:pointer;font-family:inherit;margin-top:4px;}.fp-btn2:hover{background:var(--s3,#eee);}.fp-dev-seg{display:flex;gap:6px;margin-bottom:10px;}.fp-dev-seg button{flex:1;padding:8px 6px;border:1px solid var(--bd);background:var(--s1,#fff);border-radius:20px;font-size:12px;cursor:pointer;font-family:inherit;color:var(--tx2);}.fp-dev-seg button.on{background:var(--btn);color:#fff;border-color:var(--btn);}.fp-dev-calc{font-size:13px;margin:2px 0 10px;color:var(--tx);}.fp-dev-calc b{color:var(--wn);}.fp-dev-help{font-size:11px;color:var(--tx3);margin-top:8px;}.fp-dev-ok{font-size:12.5px;background:var(--s2);border-radius:var(--rs);padding:10px 12px;margin-bottom:8px;color:var(--tx2);line-height:1.45;}
 .fp-btn{width:100%;padding:10px;background:var(--btn);color:#fff;border:none;border-radius:var(--rs);font-size:13px;font-weight:500;cursor:pointer;font-family:"DM Sans",sans-serif;}
 .fp-btn:hover{background:var(--btn2);}
 .fp-btn.sec{background:var(--surface);color:var(--tx);border:1px solid var(--bd2);}
@@ -1623,7 +1624,9 @@ const optFuera=r=>!!(r&&r.optGroup&&!r.optSel);
 const rTraw=r=>r.qty*r.unit+(+r.shipCost||0); // incluye el costo de despacho (items.ship_cost)
 // Descartado por el cliente: sale del listado y de los totales; se ve en la pestaña Descartados
 const descartado=r=>!!(r&&r.clientStatus==='Rechazado');
-const rT=r=>(optFuera(r)||descartado(r))?0:r.qty*r.unit+(+r.shipCost||0);
+// Devuelto (23-12-2026): solo suma lo que se pagó y no se recuperó (en un cambio lo pagado pasa al producto nuevo)
+function costoDev(r){try{return Math.max(0,typeof window.pagadoItem==='function'?window.pagadoItem(r):tp(r));}catch(e){return 0;}}
+const rT=r=>(optFuera(r)||descartado(r))?0:(r.payStatus==='Devuelto'?costoDev(r):r.qty*r.unit+(+r.shipCost||0));
 // Posición manual del producto en el listado
 const ordenItem=r=>(r.sortOrder==null||r.sortOrder==='')?+r.id:+r.sortOrder;
 const es=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -5008,7 +5011,7 @@ function renderGantt(){
     var map = {};
     (items||[]).forEach(function(it){
       var sup = (it.supplier||'').trim() || '(Sin proveedor)';
-      var monto = (it.optGroup&&!it.optSel)?0:(it.qty||1)*(it.unit||0);
+      var monto = (it.optGroup&&!it.optSel)?0:(it.payStatus==='Devuelto'?costoDev(it):(it.qty||1)*(it.unit||0));
       if(!map[sup]) map[sup] = { supplier:sup, totalItems:0, nItems:0 };
       map[sup].totalItems += monto;
       map[sup].nItems++;
@@ -6069,8 +6072,107 @@ window.pdfResumenCliente = function(){
     if(appMode==='admin')h+='<div class="fp-g"><label>Comprobante (imagen)</label><input type="file" accept="image/*" onchange="fSubirComp(this)" style="height:auto;padding:6px;"><div id="fpCompPrev" style="margin-top:5px;"></div><input type="hidden" id="fpComp"></div>';
     h+='<button class="fp-btn" onclick="fRegistrarPago()">Registrar pago</button>';
     h+='<div style="font-size:11px;color:var(--tx3);margin-top:8px;">El movimiento tambien aparece en la seccion Pagos del proyecto, sumado al proveedor.</div>';
+    if(r.cat!=='Honorarios')h+=htmlDev(r,paid);
     return h;
   }
+
+  // ── Devolución o cambio (23-12-2026) ──
+  // Cambio: se crea el producto nuevo, lo ya pagado pasa a él y el original queda "Devuelto" (no suma).
+  // Reembolso: se registra un movimiento negativo (lo que devolvió la tienda) y el original queda "Devuelto".
+  function devHoy(){var d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+  function htmlDev(r,paid){
+    var h='<div class="fp-sec">↩ Devolución o cambio</div>';
+    if(r.payStatus==='Devuelto'){
+      h+='<div class="fp-dev-ok"><b>Producto devuelto.</b> Ya no suma en los totales'+(paid>0?' (salvo '+mF(paid)+' que no se recuperó)':'')+' y el cliente no lo ve en su portal.</div>';
+      h+='<button class="fp-btn2" onclick="fDevQuitar()">Quitar la marca de devuelto</button>';
+      return h;
+    }
+    return h+'<div id="fpDevBox"><button class="fp-btn2" onclick="fDevAbrir()">↩ Registrar devolución o cambio</button></div>';
+  }
+  window.fDevAbrir=function(modo){
+    var r=itemDe(fichaId), box=document.getElementById('fpDevBox'); if(!r||!box)return;
+    modo=modo||'cambio'; var paid=window.pagadoItem(r);
+    var h='<div class="fp-dev-seg"><button class="'+(modo==='cambio'?'on':'')+'" onclick="fDevAbrir(\'cambio\')">Lo cambiamos por otro</button><button class="'+(modo==='reemb'?'on':'')+'" onclick="fDevAbrir(\'reemb\')">Nos devolvieron la plata</button></div>';
+    if(modo==='cambio'){
+      h+='<div class="fp-g"><label>Producto nuevo</label><input type="text" id="fdNom" value="'+eF(r.item)+'"></div>';
+      h+='<div class="fp-row2"><div class="fp-g"><label>Precio total del nuevo ($)</label><input type="text" id="fdPre" placeholder="0" oninput="this.value=this.value.replace(/[^0-9]/g,\'\');fDevCalc()"></div>';
+      h+='<div class="fp-g"><label>Tienda</label><input type="text" id="fdTie" value="'+eF(r.supplier||'')+'"></div></div>';
+      h+='<div id="fdCalc" class="fp-dev-calc"></div>';
+      h+='<button class="fp-btn" onclick="fDevCambio()">Hacer el cambio</button>';
+      h+='<div class="fp-dev-help">Lo ya pagado ('+mF(paid)+') pasa al producto nuevo. Este queda como devuelto y deja de sumar.</div>';
+    }else{
+      h+='<div class="fp-row2"><div class="fp-g"><label>Monto devuelto ($)</label><input type="text" id="fdMon" value="'+(paid>0?Math.round(paid).toLocaleString('es-CL'):'')+'" oninput="this.value=this.value.replace(/[^0-9.]/g,\'\')"></div>';
+      h+='<div class="fp-g"><label>Fecha</label><input type="date" id="fdFec" value="'+devHoy()+'"></div></div>';
+      h+='<div class="fp-g"><label>Se le devolvió a</label><select id="fdQuien"><option>Cliente</option><option>Estudio Bianco</option></select></div>';
+      h+='<div class="fp-g"><label>Motivo (opcional)</label><input type="text" id="fdNota" placeholder="Llegó dañado, no era la medida…"></div>';
+      h+='<button class="fp-btn" onclick="fDevReemb()">Registrar devolución</button>';
+    }
+    box.innerHTML=h; if(modo==='cambio'){fDevCalc();try{document.getElementById('fdPre').focus();}catch(e){}}
+  };
+  window.fDevCalc=function(){
+    var r=itemDe(fichaId), el=document.getElementById('fdCalc'); if(!r||!el)return;
+    var pre=+String((document.getElementById('fdPre')||{}).value||'').replace(/[^0-9]/g,''), paid=window.pagadoItem(r);
+    if(!pre){el.innerHTML='';return;}
+    var d=pre-paid;
+    el.innerHTML=d>0?'Ya pagado '+mF(paid)+' · falta pagar <b>'+mF(d)+'</b>':(d<0?'Queda un saldo a favor de <b>'+mF(-d)+'</b>':'Sin diferencia: queda pagado');
+  };
+  function devSubirMovs(movs,intento){
+    if(!movs.length||typeof window.sbSaveProvPay!=='function')return;
+    // espera a que el producto nuevo esté en la nube (la regla de seguridad lo exige)
+    setTimeout(function(){
+      var pend=movs.filter(function(p){return !p._synced;}); if(!pend.length)return;
+      var n=pend.length, fallo=false;
+      pend.forEach(function(p){window.sbSaveProvPay(p,function(ok){if(ok)p._synced=true;else fallo=true;if(--n===0){try{window.ppSaveLocal();}catch(e){}if(fallo&&intento<6)devSubirMovs(movs,intento+1);else if(fallo){try{tst('No se pudo subir el traspaso de pagos. Revisa tu conexión y vuelve a abrir el proyecto.');}catch(e){}}}});});
+    },intento?4000:2500);
+  }
+  window.fDevCambio=function(){
+    var a=itemDe(fichaId); if(!a)return;
+    var nom=String((document.getElementById('fdNom')||{}).value||'').trim()||a.item;
+    var pre=+String((document.getElementById('fdPre')||{}).value||'').replace(/[^0-9]/g,'');
+    if(!pre){try{tst('Ingresa el precio del producto nuevo');}catch(e){}return;}
+    var tie=String((document.getElementById('fdTie')||{}).value||'').trim(), hoy=devHoy();
+    nii=Math.max(nii,items.reduce(function(m,i){return Math.max(m,+i.id||0);},0)+1);
+    var b=mg({id:nii++,cat:a.cat,item:nom,supplier:tie,qty:1,unit:pre,notes:''});
+    b.space=a.space||''; b.clientStatus=a.clientStatus||'Por revisar'; b.sortOrder=ordenItem(a)+0.01;
+    b.paquete=a.paquete||''; b.paqueteDet=!!a.paqueteDet; b.cuando=a.cuando||'';
+    b.trackNote='Cambio de: '+a.item+' (devuelto el '+fCorta(hoy)+')';
+    // las cuotas ya pagadas pasan al producto nuevo
+    var k=1;
+    for(var n=1;n<=4;n++){var amt=+a['p'+n+'amt']||0;if(amt>0&&(String(a['p'+n+'date']||'').trim()||String(a['p'+n+'method']||'').trim())){['amt','date','method','note'].forEach(function(f){b['p'+k+f]=a['p'+n+f];a['p'+n+f]=f==='amt'?0:'';});k++;}}
+    a.payStatus='Devuelto';
+    a.trackNote=((a.trackNote?a.trackNote+'\n':'')+'Devuelto el '+fCorta(hoy)+', cambiado por: '+nom).trim();
+    items.splice(items.indexOf(a)+1,0,b);
+    var movs=window.movsDeItem(a.id);
+    movs.forEach(function(p){var resto=String(p.nota||'').replace(/^\[it:\d+\]\s*/,'').trim();p.nota='[it:'+b.id+'] '+(resto?resto+' ':'')+'(traspasado del cambio de '+a.item+')';p._synced=false;});
+    try{window.ppSaveLocal();}catch(e){}
+    try{sAll();}catch(e){}
+    devSubirMovs(movs,0);
+    try{tst('✓ Cambio hecho. Si hay adicional, regístralo aquí');}catch(e){}
+    fichaId=b.id; fichaT='pag'; renderFicha(); try{rC();}catch(e){}
+  };
+  window.fDevReemb=function(){
+    var a=itemDe(fichaId); if(!a)return;
+    var mon=+String((document.getElementById('fdMon')||{}).value||'').replace(/[^0-9]/g,'');
+    var fec=(document.getElementById('fdFec')||{}).value||devHoy(), quien=(document.getElementById('fdQuien')||{}).value||'Cliente';
+    var nota=String((document.getElementById('fdNota')||{}).value||'').trim();
+    if(mon>0){
+      var row={id:Date.now(),project_id:currentProjId,supplier:(a.supplier||'').trim()||'(Sin proveedor)',amount:-mon,pdate:fec,
+        meth:'Reembolso | Tienda a '+(quien==='Cliente'?'cliente':'Estudio Bianco'),nota:'[it:'+a.id+'] Reembolso por devolución'+(nota?': '+nota:''),fact:false,bol:'no',comprobante:''};
+      cachePPDe(currentProjId); window.__provPays=window.__provPays||[]; window.__provPays.push(row);
+      try{window.ppSaveLocal();}catch(e){}
+      if(typeof window.sbSaveProvPay==='function'){try{window.sbSaveProvPay(row,function(ok){if(ok){row._synced=true;try{window.ppSaveLocal();}catch(e){}}});}catch(e){}}
+    }
+    a.payStatus='Devuelto';
+    a.trackNote=((a.trackNote?a.trackNote+'\n':'')+'Devuelto el '+fCorta(fec)+(mon>0?', reembolso de '+mF(mon)+' a '+quien:'')+(nota?' ('+nota+')':'')).trim();
+    try{sAll();}catch(e){}
+    try{tst('✓ Devolución registrada');}catch(e){}
+    renderFicha(); try{rC();}catch(e){}
+  };
+  window.fDevQuitar=function(){
+    var a=itemDe(fichaId); if(!a)return;
+    if(!confirm('¿Quitar la marca de devuelto? Los pagos traspasados o reembolsos no se deshacen.'))return;
+    a.payStatus='Pendiente'; try{sAll();}catch(e){} renderFicha(); try{rC();}catch(e){}
+  };
 
   window.fSubirComp=function(input){
     var file=input.files&&input.files[0]; if(!file)return;
