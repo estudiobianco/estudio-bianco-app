@@ -1101,15 +1101,16 @@ html{overflow-x:clip;}
   }
   function htmlComprar(){
     var falta=D.items.filter(faltaComprar), ahora=falta.filter(function(it){return cuandoDe(it)==='ahora';});
-    var modo=ahora.length?(compModo||'ahora'):'todo', lista=modo==='ahora'?ahora:falta;
+    var pend=falta.filter(function(it){return cuandoDe(it)!=='ahora';});
+    var modo=ahora.length?(compModo||'ahora'):'todo'; if(modo==='todo'&&!pend.length)modo='ahora'; var lista=modo==='ahora'?ahora:pend;
     var suma=function(a){return a.reduce(function(x,it){return x+Math.max(0,sub(it)-(+it.pagado||0));},0);};
     var T={}, ord=[];
     lista.forEach(function(it){var s=tiendaDe(it);if(!T[s]){T[s]=[];ord.push(s);}T[s].push(it);});
     var fin=function(s){return s==='Tienda por definir'?2:s==='Varias tiendas'?1:0;}, peso=function(it){var c=cuandoDe(it);return c==='ahora'?0:c==='fecha'?2:c==='despues'?3:1;};
     var urg=function(s){return T[s].some(function(it){return cuandoDe(it)==='ahora';})?0:1;};
     ord.sort(function(a,b){return fin(a)-fin(b)||urg(a)-urg(b)||a.localeCompare(b,'es');});
-    var tot=suma(lista), h='<div class="tc-top"><h2>'+(modo==='ahora'?'Para comprar ahora':'Todo lo que falta comprar')+'</h2><p>'+nProd(lista)+' producto'+(nProd(lista)===1?'':'s')+' en '+ord.length+' tienda'+(ord.length===1?'':'s')+(tot>0?' · <b>'+m(tot)+'</b>':'')+'</p></div>';
-    if(ahora.length&&falta.length>ahora.length)h+='<div class="bar tc-seg"><button class="chip chip-ahora'+(modo==='ahora'?' on':'')+'" onclick="ebComp(\'ahora\')">⚡ Comprar ahora<i>'+nProd(ahora)+'</i></button><button class="chip'+(modo==='todo'?' on':'')+'" onclick="ebComp(\'todo\')">Todo lo que falta<i>'+nProd(falta)+'</i></button></div>';
+    var tot=suma(lista), h='<div class="tc-top"><h2>'+(modo==='ahora'?'¿Qué compro ahora?':'¿Qué tengo pendiente?')+'</h2><p>'+nProd(lista)+' producto'+(nProd(lista)===1?'':'s')+' en '+ord.length+' tienda'+(ord.length===1?'':'s')+(tot>0?' · <b>'+m(tot)+'</b>':'')+(modo==='ahora'?'':'<br>Esto todavía no es urgente: te avisamos cuándo comprarlo.')+'</p></div>';
+    if(ahora.length&&pend.length)h+='<div class="bar tc-seg"><button class="chip chip-ahora'+(modo==='ahora'?' on':'')+'" onclick="ebComp(\'ahora\')">⚡ ¿Qué compro ahora?<i>'+nProd(ahora)+'</i></button><button class="chip'+(modo==='todo'?' on':'')+'" onclick="ebComp(\'todo\')">¿Qué tengo pendiente?<i>'+nProd(pend)+'</i></button></div>';
     ord.forEach(function(s){
       var arr=T[s].slice().sort(function(a,b){return peso(a)-peso(b);}), st=suma(arr), clave=String(arr[0].proveedor||'').trim().toLowerCase();
       var p=(D.proveedores||[]).find(function(x){return String(x.nombre||'').trim().toLowerCase()===clave;})||{}, web=String(p.web||'').trim(), wurl=web?(/^https?:\/\//i.test(web)?web:'https://'+web):'';
@@ -1130,7 +1131,7 @@ html{overflow-x:clip;}
   function badgeCompra(it){
     var c=cuandoDe(it);
     if(c==='ahora')return '<span class="badge b-ahora">⚡ Comprar ahora</span>';
-    if(c==='despues')return '<span class="badge b-despues">⏳ Más adelante</span>';
+    if(c==='despues')return '<span class="badge b-despues">✋ No comprar aún · te avisamos</span>';
     if(c==='fecha')return '<span class="badge b-despues">📅 Comprar desde el '+e(fechaCorta(it.cuando))+'</span>';
     return porComprar(it)?'<span class="badge b-comprar">'+ICO_CARRO+'Pendiente por comprar</span>':'';
   }

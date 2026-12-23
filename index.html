@@ -1080,7 +1080,7 @@ body.col-resizing *{cursor:col-resize !important;}
     <select id="fDel" onchange="rC()"><option value="">Estado de entrega</option><option>Por pedir</option><option>Pedido confirmado</option><option>En fabricación</option><option>Por despachar</option><option>En tránsito</option><option>Entregado</option></select>
     <select id="fCS" onchange="rC()"><option value="">Est. cliente</option><option>Por revisar</option><option>Aprobado</option><option>Cambios solicitados</option><option>Rechazado</option></select>
     <input type="text" id="fQ" placeholder="Buscar…" oninput="rC()">
-    <select id="fAgrupar" onchange="setAgrupar(this.value)" title="Cómo agrupar el listado"><option value="esp">Agrupar por espacio</option><option value="cat">Agrupar por categoría (revisión técnica)</option></select>
+    <select id="fAgrupar" onchange="setAgrupar(this.value)" title="Cómo agrupar el listado"><option value="esp">Agrupar por espacio</option><option value="cat">Agrupar por categoría (revisión técnica)</option><option value="prov">Agrupar por proveedor (para comprar)</option></select>
     <button class="btn prim" onclick="addItem(this)">+ Agregar</button>
     <button class="btn" onclick="expCSV()">⬇ CSV</button>
     <button class="acc-toggle-all" id="toggleAllBtn" onclick="toggleAllAccordions()">▼ Colapsar todo</button>
@@ -1682,7 +1682,7 @@ function reponerItem(id){uI(id,'clientStatus','');tst('↺ Producto repuesto en 
 let comprasTab='todos';
 // Agrupar el listado por categoria o por espacio (se recuerda en este computador)
 // Por defecto por espacio (así se revisa normalmente); por categoría para la revisión técnica
-var comprasAgrupar='esp';try{comprasAgrupar=localStorage.getItem('eb_compras_agrupar2')==='cat'?'cat':'esp';}catch(e){}
+var comprasAgrupar='esp';try{comprasAgrupar=({cat:'cat',prov:'prov'})[localStorage.getItem('eb_compras_agrupar2')]||'esp';}catch(e){}
 function comprasTabOk(r,t){
   if(t==='desc')return descartado(r);
   if(descartado(r))return false;
@@ -1878,15 +1878,19 @@ function rC(){
   con.innerHTML='';
   let vis=0;
   // Agrupar por categoria (por defecto) o por espacio
-  const porEsp=comprasAgrupar==='esp';
+  const porEsp=comprasAgrupar==='esp', porProv=comprasAgrupar==='prov';
   // Espacios escritos con distinta mayúscula o espacios extra ("Dormitorio ignacia" / "Dormitorio Ignacia") van juntos
   const _espNombre={};
   if(porEsp)f.forEach(r=>{const s=(r.space||'').trim().replace(/\s+/g,' ');if(!s)return;const k=s.toLowerCase();if(!_espNombre[k]||(s[0]===s[0].toUpperCase()&&_espNombre[k][0]!==_espNombre[k][0].toUpperCase()))_espNombre[k]=s;});
   // Los honorarios del estudio van siempre en su propio grupo, al final (solo los ve la administradora)
-  const grpDe=r=>r.cat==='Honorarios'?'Honorarios del estudio':(porEsp?(_espNombre[(r.space||'').trim().replace(/\s+/g,' ').toLowerCase()]||'Sin espacio'):r.cat);
+  // Por proveedor (23-12-2026): "Ledstudio" y "LEDSTUDIO" van juntos; queda el nombre como está escrito en Proveedores
+  const _provNombre={};
+  if(porProv)f.forEach(r=>{const s=(r.supplier||'').trim().replace(/\s+/g,' ');if(!s)return;const k=s.toLowerCase();if(!_provNombre[k])_provNombre[k]=s;});
+  const grpDe=r=>r.cat==='Honorarios'?'Honorarios del estudio':porProv?(_provNombre[(r.supplier||'').trim().replace(/\s+/g,' ').toLowerCase()]||'Sin proveedor'):(porEsp?(_espNombre[(r.space||'').trim().replace(/\s+/g,' ').toLowerCase()]||'Sin espacio'):r.cat);
   const ordCat=c=>{if(c==='Honorarios del estudio')return 100;const i=CAT_OPTS.indexOf(c);return i<0?99:i;};
   let cats=[...new Set(f.map(grpDe))];
-  if(porEsp)cats.sort((a,b)=>(a==='Honorarios del estudio')-(b==='Honorarios del estudio')||(a==='Sin espacio')-(b==='Sin espacio')||a.localeCompare(b,'es'));
+  if(porProv)cats.sort((a,b)=>(a==='Honorarios del estudio')-(b==='Honorarios del estudio')||(a==='Sin proveedor')-(b==='Sin proveedor')||a.localeCompare(b,'es'));
+  else if(porEsp)cats.sort((a,b)=>(a==='Honorarios del estudio')-(b==='Honorarios del estudio')||(a==='Sin espacio')-(b==='Sin espacio')||a.localeCompare(b,'es'));
   else cats.sort((a,b)=>ordCat(a)-ordCat(b));
   const fSel=document.getElementById('fAgrupar');if(fSel)fSel.value=comprasAgrupar;
   cats.forEach(cat=>{
@@ -1900,8 +1904,8 @@ function rC(){
     const catPaid=group.reduce((a,r)=>a+tp(r),0);
     const catPendN=group.filter(r=>r.payStatus==='Pendiente').length;
     vis+=catTotal;
-    const cc=cat==='Honorarios del estudio'?'b-hon':(porEsp?'b-esp':catCls(cat));
-    const catKey=(porEsp?'esp_':'')+cat.replace(/[^a-zA-Z0-9]/g,'_');
+    const cc=cat==='Honorarios del estudio'?'b-hon':(porEsp||porProv?'b-esp':catCls(cat));
+    const catKey=(porEsp?'esp_':porProv?'prov_':'')+cat.replace(/[^a-zA-Z0-9]/g,'_');
     if(accOpen[catKey]===undefined)accOpen[catKey]=true;
     const isOpen=accOpen[catKey];
     const acc=document.createElement('div');acc.className='acc-group';
@@ -1963,7 +1967,7 @@ function rC(){
       tr.innerHTML=`
         <td style="${TD}"><div class="opt-c0"><span class="drag-h" draggable="true" data-id="${r.id}" title="Arrastra para mover">⋮⋮</span>${typeof optCasilla==='function'?optCasilla(r):''}<button class="xb" id="${bid}" onclick="abrirFicha(${r.id})" title="Abrir ficha del producto">›</button></div></td>
         <td style="${TD}">${img}</td>
-        <td style="${TD}"><div style="display:flex;align-items:center;gap:4px;">${comprasTab==='desc'?'<button class="xb" title="Reponer al listado" onclick="reponerItem('+r.id+')">↺</button>':''}${typeof optRadio==='function'?optRadio(r):''}${urlIcon}<input type="text" value="${es(r.item)}" onchange="uI(${r.id},'item',this.value)" style="${IS}flex:1;min-width:0;font-weight:500;"></div><div style="display:flex;align-items:center;gap:4px;">${typeof portalCom==='function'?portalCom(r):''}${typeof cuandoChip==='function'?cuandoChip(r):''}${typeof optChip==='function'?optChip(r):''}${comprasAgrupar==='esp'&&r.cat?'<span class="badge '+catCls(r.cat)+'" title="Categoría" style="font-size:9.5px;padding:0 6px;flex-shrink:0;white-space:nowrap;">'+es(r.cat)+'</span>':''}<input type="text" value="${es(r.supplier)}" list="supplierList" autocomplete="off" placeholder="Proveedor por definir" onchange="uI(${r.id},'supplier',this.value);upsertSupplier(this.value)" style="${IS}height:20px;font-size:11px;color:var(--tx3);flex:1;min-width:0;"></div></td>
+        <td style="${TD}"><div style="display:flex;align-items:center;gap:4px;">${comprasTab==='desc'?'<button class="xb" title="Reponer al listado" onclick="reponerItem('+r.id+')">↺</button>':''}${typeof optRadio==='function'?optRadio(r):''}${urlIcon}<input type="text" value="${es(r.item)}" onchange="uI(${r.id},'item',this.value)" style="${IS}flex:1;min-width:0;font-weight:500;"></div><div style="display:flex;align-items:center;gap:4px;">${typeof portalCom==='function'?portalCom(r):''}${typeof cuandoChip==='function'?cuandoChip(r):''}${typeof optChip==='function'?optChip(r):''}${comprasAgrupar!=='cat'&&r.cat?'<span class="badge '+catCls(r.cat)+'" title="Categoría" style="font-size:9.5px;padding:0 6px;flex-shrink:0;white-space:nowrap;">'+es(r.cat)+'</span>':''}<input type="text" value="${es(r.supplier)}" list="supplierList" autocomplete="off" placeholder="Proveedor por definir" onchange="uI(${r.id},'supplier',this.value);upsertSupplier(this.value)" style="${IS}height:20px;font-size:11px;color:var(--tx3);flex:1;min-width:0;"></div></td>
         <td style="${TD}">${selEspacio(r,'row',IS+'padding-right:0;')}</td>
         <td style="${TD}"><input type="number" value="${r.qty}" min="0" onchange="uI(${r.id},'qty',+this.value)" style="${ISN}text-align:center;padding:2px 0;"></td>
         <td style="${TD}"><input type="text" id="uprice-${r.id}" value="${r.unit>0?'$'+r.unit.toLocaleString('es-CL'):''}" placeholder="$0" onfocus="this.value=parseFloat(this.value.replace(/[^0-9]/g,''))||''" onblur="var v=+this.value.replace(/[^0-9]/g,'');uI(${r.id},'unit',v);this.value=v>0?'$'+v.toLocaleString('es-CL'):''" style="${ISN}"></td>
@@ -2126,7 +2130,7 @@ function fechaCortaES(f){ if(!f)return '—'; var p=f.split('-'); return p.lengt
 
 function uIQ(id,f,v){const r=items.find(x=>x.id===id);if(r){r[f]=v;sAll();}}
 function dI(id){if(confirm('¿Eliminar este ítem?')){items=items.filter(x=>x.id!==id);if(typeof window.sbDeleteItem==='function'){try{window.sbDeleteItem(currentProjId,id);}catch(e){}}rC();sAll();}}
-function setAgrupar(v){comprasAgrupar=v==='esp'?'esp':'cat';try{localStorage.setItem('eb_compras_agrupar2',comprasAgrupar);}catch(e){}rC();}
+function setAgrupar(v){comprasAgrupar=v==='prov'?'prov':(v==='esp'?'esp':'cat');try{localStorage.setItem('eb_compras_agrupar2',comprasAgrupar);}catch(e){}rC();}
 // Crea el producto en la categoria/espacio indicado
 // ── ESPACIOS GUARDADOS POR PROYECTO (projects.spaces) ──
 // Lista desplegable para no escribir el mismo espacio de dos formas ("Dormitorio principal" y "dorm. principal")
@@ -2200,6 +2204,8 @@ function crearItem(cat,space){
 function addItemEn(grp,btn){
   // En el grupo de honorarios lo nuevo nace con categoría Honorarios (así nunca lo ve el equipo)
   if(grp==='Honorarios del estudio'){crearItem('Honorarios','');return;}
+  // Agrupado por proveedor: lo nuevo nace con ese proveedor
+  if(comprasAgrupar==='prov'){crearItem('Mobiliario','');var _nv=items[items.length-1];if(_nv&&grp!=='Sin proveedor'){_nv.supplier=grp;accOpen['prov_'+grp.replace(/[^a-zA-Z0-9]/g,'_')]=true;rC();sAll();}return;}
   if(comprasAgrupar!=='esp'){crearItem(grp,'');return;}
   const sp=grp==='Sin espacio'?'':grp;
   // categoria mas comun en ese espacio (el usuario la puede cambiar en la fila o en la ficha)
@@ -5834,8 +5840,10 @@ window.pdfResumenCliente = function(){
     var r=itemDe(fichaId); var body=document.getElementById('fpBody');
     if(!r||!body)return;
     var esAdmin=(typeof appMode==='undefined')||appMode==='admin';
-    var tb=document.getElementById('fpt-pag'); if(tb)tb.style.display=esAdmin?'':'none';
-    if(!esAdmin&&fichaT==='pag')fichaT='det';
+    // 23-12-2026 (pedido de Ankel): el equipo también ve y registra los pagos del producto; nunca de honorarios
+    var verPag=esAdmin||r.cat!=='Honorarios';
+    var tb=document.getElementById('fpt-pag'); if(tb)tb.style.display=verPag?'':'none';
+    if(!verPag&&fichaT==='pag')fichaT='det';
     document.getElementById('fpTitle').textContent=r.item||'Item';
     var fi=document.getElementById('fpImg');
     if(fi)fi.innerHTML=r.imageUrl?'<a href="'+eF(r.imageUrl)+'" target="_blank" rel="noopener" title="Ver imagen completa"><img src="'+eF(r.imageUrl)+'" alt="" style="display:block;width:100%;height:150px;object-fit:contain;background:var(--s2);border-radius:var(--rs);margin:0 0 10px;"></a>':'';
@@ -6050,7 +6058,7 @@ window.pdfResumenCliente = function(){
     movs.forEach(function(p){
       var nota=String(p.nota||'').replace(/^\[it:\d+\]\s*/,'');
       var mq=String(p.meth||'').split(' | ');
-      h+='<div class="fp-mov"><div class="amt">'+mF(p.amount)+'</div><div class="meta">'+fCorta(p.pdate)+(mq[0]?' · '+eF(mq[0]):'')+(mq[1]?' · '+eF(mq[1]):'')+(nota?'<br>'+eF(nota):'')+(p.comprobante?' · <a href="'+eF(p.comprobante)+'" target="_blank">comprobante</a>':'')+'</div><div class="acts"><button title="Eliminar" onclick="fDelMov('+p.id+')">✕</button></div></div>';
+      h+='<div class="fp-mov"><div class="amt">'+mF(p.amount)+'</div><div class="meta">'+fCorta(p.pdate)+(mq[0]?' · '+eF(mq[0]):'')+(mq[1]?' · '+eF(mq[1]):'')+(nota?'<br>'+eF(nota):'')+(p.comprobante&&appMode==='admin'?' · <a href="'+eF(p.comprobante)+'" target="_blank">comprobante</a>':'')+'</div><div class="acts"><button title="Eliminar" onclick="fDelMov('+p.id+')">✕</button></div></div>';
     });
     h+='<div class="fp-sec">Registrar pago</div>';
     h+='<div class="fp-row2"><div class="fp-g"><label>Monto ($)</label><input type="text" id="fpMonto" placeholder="0" value="'+(saldo>0?saldo.toLocaleString('es-CL'):'')+'" oninput="this.value=this.value.replace(/[^0-9.]/g,\'\')"></div>';
@@ -6058,7 +6066,7 @@ window.pdfResumenCliente = function(){
     h+='<div class="fp-row2"><div class="fp-g"><label>Medio de pago</label><select id="fpMedio">'+PM.map(function(m){return '<option>'+eF(m)+'</option>';}).join('')+'</select></div>';
     h+='<div class="fp-g"><label>Pagado por</label><select id="fpQuien"><option>Cliente directo al proveedor</option><option>Cliente a Estudio Bianco</option><option>Estudio Bianco al proveedor</option><option>Otro</option></select></div></div>';
     h+='<div class="fp-g"><label>Nota (opcional)</label><input type="text" id="fpNota" placeholder="Anticipo 50%, saldo final…"></div>';
-    h+='<div class="fp-g"><label>Comprobante (imagen)</label><input type="file" accept="image/*" onchange="fSubirComp(this)" style="height:auto;padding:6px;"><div id="fpCompPrev" style="margin-top:5px;"></div><input type="hidden" id="fpComp"></div>';
+    if(appMode==='admin')h+='<div class="fp-g"><label>Comprobante (imagen)</label><input type="file" accept="image/*" onchange="fSubirComp(this)" style="height:auto;padding:6px;"><div id="fpCompPrev" style="margin-top:5px;"></div><input type="hidden" id="fpComp"></div>';
     h+='<button class="fp-btn" onclick="fRegistrarPago()">Registrar pago</button>';
     h+='<div style="font-size:11px;color:var(--tx3);margin-top:8px;">El movimiento tambien aparece en la seccion Pagos del proyecto, sumado al proveedor.</div>';
     return h;
@@ -8617,7 +8625,7 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
       +(m.length>=2?'<button class="p" onclick="paqAgrupar()" title="Se ven como un solo producto con su total">📦 Agrupar en paquete</button>':'')
       +(ps.length?'<select onchange="if(this.value)paqAgregarA(this.value)"><option value="">Agregar a paquete…</option>'+ps.map(function(g){return '<option value="'+e(g)+'">'+e(g)+'</option>';}).join('')+'</select>':'')
       +(enPaq?'<button onclick="paqSacar()">Sacar del paquete</button>':'')
-      +'<select title="Lo ve el cliente en su portal" onchange="if(this.value)cuandoPoner(this.value)"><option value="">🛒 Cuándo comprar…</option><option value="ahora">⚡ Comprar ahora</option><option value="despues">⏳ Más adelante</option><option value="fecha">📅 Desde una fecha…</option><option value="quitar">Quitar indicación</option></select>'
+      +'<select title="Lo ve el cliente en su portal" onchange="if(this.value)cuandoPoner(this.value)"><option value="">🛒 Cuándo comprar…</option><option value="ahora">⚡ Comprar ahora</option><option value="despues">✋ No comprar aún</option><option value="fecha">📅 Desde una fecha…</option><option value="quitar">Quitar indicación</option></select>'
       +'<button onclick="optLimpiar()">Cancelar</button>';
     b.classList.add('open');
   }
@@ -8735,13 +8743,13 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
   function fechaCorta2(f){var p=String(f).split('-');var M=['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];return p.length===3?(+p[2])+' '+M[+p[1]-1]:f;}
   window.cuandoChip=function(r){
     var c=r.cuando||''; if(!c)return '';
-    var t=c==='ahora'?'⚡ Comprar ahora':c==='despues'?'⏳ Más adelante':'📅 Desde '+fechaCorta2(c);
+    var t=c==='ahora'?'⚡ Comprar ahora':c==='despues'?'✋ No comprar aún':'📅 Desde '+fechaCorta2(c);
     return '<span class="cuando-chip c-'+(c==='ahora'||c==='despues'?c:'fecha')+'" title="Lo ve el cliente. Clic para cambiar" onclick="event.stopPropagation();cuandoCiclo('+r.id+')">'+t+'</span>';
   };
   window.cuandoCiclo=function(id){
     var r=(items||[]).find(function(x){return x.id===id;}); if(!r)return;
     r.cuando=r.cuando==='ahora'?'despues':r.cuando==='despues'?'':'ahora'; guardar();
-    tst(r.cuando==='ahora'?'⚡ Comprar ahora':r.cuando==='despues'?'⏳ Más adelante':'Indicación quitada');
+    tst(r.cuando==='ahora'?'⚡ Comprar ahora':r.cuando==='despues'?'✋ No comprar aún':'Indicación quitada');
   };
   window.cuandoPoner=function(v){
     var m=marcados(); if(!m.length)return;
@@ -8753,7 +8761,7 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
     }
     if(v==='quitar')v='';
     m.forEach(function(r){r.cuando=v;}); sel={}; guardar(); pintarBarra();
-    tst(!v?'Indicación quitada':(v==='ahora'?'⚡ ':v==='despues'?'⏳ ':'📅 ')+m.length+' producto'+(m.length===1?'':'s')+' marcado'+(m.length===1?'':'s')+'. El cliente lo ve en su portal.');
+    tst(!v?'Indicación quitada':(v==='ahora'?'⚡ ':v==='despues'?'✋ ':'📅 ')+m.length+' producto'+(m.length===1?'':'s')+' marcado'+(m.length===1?'':'s')+'. El cliente lo ve en su portal.');
   };
   window.paqDetalle=function(n){
     var m=paqMiembros(n), on=!m.some(function(r){return r.paqueteDet;});
