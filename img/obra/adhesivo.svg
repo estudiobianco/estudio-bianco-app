@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600">
+  <rect width="600" height="600" rx="64" fill="#F6F5F1"/>
+  <!-- saco -->
+  <path d="M170 140 Q300 118 430 140 L450 470 Q300 500 150 470 Z" fill="#E9DCC4" stroke="#2A5C45" stroke-width="12" stroke-linejoin="round"/>
+  <path d="M175 140 Q300 160 425 140" fill="none" stroke="#2A5C45" stroke-width="8"/>
+  <rect x="200" y="230" width="200" height="140" rx="16" fill="#FFFFFF" stroke="#2A5C45" stroke-width="8"/>
+  <text x="300" y="292" text-anchor="middle" font-family="Poppins, Open Sans, Arial, sans-serif" font-size="40" font-weight="700" fill="#2A5C45">25 kg</text>
+  <text x="300" y="338" text-anchor="middle" font-family="Poppins, Open Sans, Arial, sans-serif" font-size="24" font-weight="500" fill="#72756F">adhesivo</text>
+  <!-- llana dentada -->
+  <g transform="translate(395 395) rotate(-20)">
+    <path d="M0 0 H150 V40 l-12 14 -12 -14 -12 14 -12 -14 -12 14 -12 -14 -12 14 -12 -14 -12 14 -12 -14 -12 14 -12 -14 -14 14 Z" fill="#B9BCB5" stroke="#2A2C29" stroke-width="5" stroke-linejoin="round"/>
+    <rect x="45" y="-48" width="60" height="50" rx="14" fill="#D9962B"/>
+  </g>
+</svg>
