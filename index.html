@@ -261,6 +261,7 @@ td input[type=number]{text-align:right;font-family:"DM Mono",monospace;}
 .fp-mov .meta{flex:1;color:var(--tx2);font-size:11.5px;line-height:1.45;}
 .fp-mov .acts button{background:none;border:none;cursor:pointer;font-size:12px;color:var(--tx3);padding:2px 4px;}
 .fp-btn2{width:100%;padding:9px;background:var(--s2);color:var(--tx);border:1px solid var(--bd);border-radius:var(--rs);font-size:13px;cursor:pointer;font-family:inherit;margin-top:4px;}.fp-btn2:hover{background:var(--s3,#eee);}.fp-dev-seg{display:flex;gap:6px;margin-bottom:10px;}.fp-dev-seg button{flex:1;padding:8px 6px;border:1px solid var(--bd);background:var(--s1,#fff);border-radius:20px;font-size:12px;cursor:pointer;font-family:inherit;color:var(--tx2);}.fp-dev-seg button.on{background:var(--btn);color:#fff;border-color:var(--btn);}.fp-dev-calc{font-size:13px;margin:2px 0 10px;color:var(--tx);}.fp-dev-calc b{color:var(--wn);}.fp-dev-help{font-size:11px;color:var(--tx3);margin-top:8px;}.fp-dev-ok{font-size:12.5px;background:var(--s2);border-radius:var(--rs);padding:10px 12px;margin-bottom:8px;color:var(--tx2);line-height:1.45;}
+.cargo-chip{display:inline-flex;align-items:center;font-size:10px;padding:1px 7px;border-radius:10px;background:#EEF0F4;color:#4A5468;cursor:pointer;white-space:nowrap;font-weight:500;}.cargo-pr .opt-sub{color:var(--tx3);text-decoration:line-through;text-decoration-color:rgba(0,0,0,.25);}
 .fp-btn{width:100%;padding:10px;background:var(--btn);color:#fff;border:none;border-radius:var(--rs);font-size:13px;font-weight:500;cursor:pointer;font-family:"DM Sans",sans-serif;}
 .fp-btn:hover{background:var(--btn2);}
 .fp-btn.sec{background:var(--surface);color:var(--tx);border:1px solid var(--bd2);}
@@ -1626,7 +1627,9 @@ const rTraw=r=>r.qty*r.unit+(+r.shipCost||0); // incluye el costo de despacho (i
 const descartado=r=>!!(r&&r.clientStatus==='Rechazado');
 // Devuelto (23-12-2026): solo suma lo que se pagó y no se recuperó (en un cambio lo pagado pasa al producto nuevo)
 function costoDev(r){try{return Math.max(0,typeof window.pagadoItem==='function'?window.pagadoItem(r):tp(r));}catch(e){return 0;}}
-const rT=r=>(optFuera(r)||descartado(r))?0:(r.payStatus==='Devuelto'?costoDev(r):r.qty*r.unit+(+r.shipCost||0));
+// A cargo de otro (24-12-2026): lo compra la constructora, el mueblista, etc. Se ve el precio, no suma al total
+const aCargoDe=r=>!!(r&&r.aCargo&&r.cat!=='Honorarios');
+const rT=r=>(optFuera(r)||descartado(r)||aCargoDe(r))?0:(r.payStatus==='Devuelto'?costoDev(r):r.qty*r.unit+(+r.shipCost||0));
 // Posición manual del producto en el listado
 const ordenItem=r=>(r.sortOrder==null||r.sortOrder==='')?+r.id:+r.sortOrder;
 const es=s=>(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
@@ -1691,7 +1694,7 @@ function comprasTabOk(r,t){
   if(descartado(r))return false;
   if(t==='todos')return true;
   const st=(typeof window.payCalc==='function')?window.payCalc(r).st:r.payStatus;
-  if(t==='pend')return st==='Pendiente'||st==='Pagado parcialmente';
+  if(t==='pend')return !aCargoDe(r)&&(st==='Pendiente'||st==='Pagado parcialmente');
   if(t==='pag')return st==='Pagado';
   if(t==='pedir')return (r.deliveryStatus||'Por pedir')==='Por pedir';
   return true;
@@ -1970,11 +1973,11 @@ function rC(){
       tr.innerHTML=`
         <td style="${TD}"><div class="opt-c0"><span class="drag-h" draggable="true" data-id="${r.id}" title="Arrastra para mover">⋮⋮</span>${typeof optCasilla==='function'?optCasilla(r):''}<button class="xb" id="${bid}" onclick="abrirFicha(${r.id})" title="Abrir ficha del producto">›</button></div></td>
         <td style="${TD}">${img}</td>
-        <td style="${TD}"><div style="display:flex;align-items:center;gap:4px;">${comprasTab==='desc'?'<button class="xb" title="Reponer al listado" onclick="reponerItem('+r.id+')">↺</button>':''}${typeof optRadio==='function'?optRadio(r):''}${urlIcon}<input type="text" value="${es(r.item)}" onchange="uI(${r.id},'item',this.value)" style="${IS}flex:1;min-width:0;font-weight:500;"></div><div style="display:flex;align-items:center;gap:4px;">${typeof portalCom==='function'?portalCom(r):''}${typeof cuandoChip==='function'?cuandoChip(r):''}${typeof optChip==='function'?optChip(r):''}${comprasAgrupar!=='cat'&&r.cat?'<span class="badge '+catCls(r.cat)+'" title="Categoría" style="font-size:9.5px;padding:0 6px;flex-shrink:0;white-space:nowrap;">'+es(r.cat)+'</span>':''}<input type="text" value="${es(r.supplier)}" list="supplierList" autocomplete="off" placeholder="Proveedor por definir" onchange="uI(${r.id},'supplier',this.value);upsertSupplier(this.value)" style="${IS}height:20px;font-size:11px;color:var(--tx3);flex:1;min-width:0;"></div></td>
+        <td style="${TD}"><div style="display:flex;align-items:center;gap:4px;">${comprasTab==='desc'?'<button class="xb" title="Reponer al listado" onclick="reponerItem('+r.id+')">↺</button>':''}${typeof optRadio==='function'?optRadio(r):''}${urlIcon}<input type="text" value="${es(r.item)}" onchange="uI(${r.id},'item',this.value)" style="${IS}flex:1;min-width:0;font-weight:500;"></div><div style="display:flex;align-items:center;gap:4px;">${typeof portalCom==='function'?portalCom(r):''}${typeof cargoChip==='function'?cargoChip(r):''}${typeof cuandoChip==='function'?cuandoChip(r):''}${typeof optChip==='function'?optChip(r):''}${comprasAgrupar!=='cat'&&r.cat?'<span class="badge '+catCls(r.cat)+'" title="Categoría" style="font-size:9.5px;padding:0 6px;flex-shrink:0;white-space:nowrap;">'+es(r.cat)+'</span>':''}<input type="text" value="${es(r.supplier)}" list="supplierList" autocomplete="off" placeholder="Proveedor por definir" onchange="uI(${r.id},'supplier',this.value);upsertSupplier(this.value)" style="${IS}height:20px;font-size:11px;color:var(--tx3);flex:1;min-width:0;"></div></td>
         <td style="${TD}">${selEspacio(r,'row',IS+'padding-right:0;')}</td>
         <td style="${TD}"><input type="number" value="${r.qty}" min="0" onchange="uI(${r.id},'qty',+this.value)" style="${ISN}text-align:center;padding:2px 0;"></td>
         <td style="${TD}"><input type="text" id="uprice-${r.id}" value="${r.unit>0?'$'+r.unit.toLocaleString('es-CL'):''}" placeholder="$0" onfocus="this.value=parseFloat(this.value.replace(/[^0-9]/g,''))||''" onblur="var v=+this.value.replace(/[^0-9]/g,'');uI(${r.id},'unit',v);this.value=v>0?'$'+v.toLocaleString('es-CL'):''" style="${ISN}"></td>
-        <td style="${TD}text-align:right;font-variant-numeric:tabular-nums;padding-right:10px;white-space:nowrap;"${_fuera?' title="Opción no elegida: no suma al presupuesto"':''}>${t>0?'<span class="opt-sub">'+fm(t)+'</span>'+(+r.shipCost>0?'<div style="font-size:9.5px;color:var(--tx3);line-height:1.1;" title="El total incluye el costo de despacho">incl. despacho '+fm(+r.shipCost)+'</div>':''):'<span style="color:var(--tx3);font-size:11px;">Por cotizar</span>'}</td>
+        <td style="${TD}text-align:right;font-variant-numeric:tabular-nums;padding-right:10px;white-space:nowrap;"${_fuera?' title="Opción no elegida: no suma al presupuesto"':(aCargoDe(r)?' title="A cargo de '+es(r.aCargo)+': se ve el precio pero no suma al total" class="cargo-pr"':'')}>${t>0?'<span class="opt-sub">'+fm(t)+'</span>'+(+r.shipCost>0?'<div style="font-size:9.5px;color:var(--tx3);line-height:1.1;" title="El total incluye el costo de despacho">incl. despacho '+fm(+r.shipCost)+'</div>':''):'<span style="color:var(--tx3);font-size:11px;">Por cotizar</span>'}</td>
         ${currentProjId==='tienda-tazas'?'<td style="'+TD+'"><input type="text" title="Precio normal: en la tienda se muestra tachado, con el % de descuento" value="'+(+r.precioNormal>0?'$'+(+r.precioNormal).toLocaleString('es-CL'):'')+'" placeholder="$0" onfocus="this.value=parseFloat(this.value.replace(/[^0-9]/g,\'\'))||\'\'" onblur="var v=+this.value.replace(/[^0-9]/g,\'\');uI('+r.id+',\'precioNormal\',v)" style="'+ISN+'">'+(+r.precioNormal>r.unit&&r.unit>0?'<div style="font-size:10px;color:#B4483C;font-weight:600;padding-left:4px;">−'+Math.round((1-r.unit/r.precioNormal)*100)+'% dcto.</div>':'')+'</td>':'<td style="'+TD+'"><select onchange="uI('+r.id+',\'clientStatus\',this.value)" class="'+csc+'" style="'+ISS+'">'+CS_OPTS.map(s=>'<option value="'+s+'"'+(s===r.clientStatus?' selected':'')+'>'+(s||'Sin estado')+'</option>').join('')+'</select></td>'}
         <td style="${TD}text-align:center;">${payBadgeHTML(r)}</td>
         <td style="${TD}"><select onchange="uI(${r.id},'deliveryStatus',this.value)" class="${dc}" style="${ISS}">${DEL_OPTS.map(s=>`<option${s===r.deliveryStatus?' selected':''}>${s}</option>`).join('')}</select></td>
@@ -4638,7 +4641,7 @@ function renderGantt(){
       order_num:r.orderNum||'', ship_cost:+r.shipCost||0, vence:r.vence||'', delivery_resp:r.deliveryResp||'', ship_link:r.shipLink||'',
       image_url:r.imageUrl||'', precio_normal:+r.precioNormal||0, aviso:r.aviso||'', con_caja:!!r.conCaja,
       opt_group:r.optGroup||'', opt_sel:r.optSel?'1':'', opt_rec:r.optRec?'1':'', client_note:r.clientNote||'', sort_order:(r.sortOrder==null||r.sortOrder==='')?null:+r.sortOrder,
-      paquete:r.paquete||'', paquete_det:r.paqueteDet?'1':'', cuando:r.cuando||''
+      paquete:r.paquete||'', paquete_det:r.paqueteDet?'1':'', cuando:r.cuando||'', a_cargo:r.aCargo||''
     };
   }
   // snake_case (Supabase) -> camelCase (app)
@@ -4664,7 +4667,7 @@ function renderGantt(){
       orderNum:x.order_num||'', shipCost:+x.ship_cost||0, vence:x.vence||'', deliveryResp:x.delivery_resp||'', shipLink:x.ship_link||'',
       imageUrl:x.image_url||'', precioNormal:+x.precio_normal||0, aviso:x.aviso||'', conCaja:!!x.con_caja,
       optGroup:x.opt_group||'', optSel:x.opt_sel==='1', optRec:x.opt_rec==='1', clientNote:x.client_note||'', sortOrder:x.sort_order==null?null:+x.sort_order,
-      paquete:x.paquete||'', paqueteDet:x.paquete_det==='1', cuando:x.cuando||''
+      paquete:x.paquete||'', paqueteDet:x.paquete_det==='1', cuando:x.cuando||'', aCargo:x.a_cargo||''
     };
   }
 
@@ -5011,7 +5014,7 @@ function renderGantt(){
     var map = {};
     (items||[]).forEach(function(it){
       var sup = (it.supplier||'').trim() || '(Sin proveedor)';
-      var monto = (it.optGroup&&!it.optSel)?0:(it.payStatus==='Devuelto'?costoDev(it):(it.qty||1)*(it.unit||0));
+      var monto = ((it.optGroup&&!it.optSel)||aCargoDe(it))?0:(it.payStatus==='Devuelto'?costoDev(it):(it.qty||1)*(it.unit||0));
       if(!map[sup]) map[sup] = { supplier:sup, totalItems:0, nItems:0 };
       map[sup].totalItems += monto;
       map[sup].nItems++;
@@ -5801,6 +5804,7 @@ window.pdfResumenCliente = function(){
     var total=(typeof rTraw==='function'?rTraw(r):(r.qty||1)*(r.unit||0));
     var paid=window.pagadoItem(r);
     if(r.payStatus==='Devuelto')return {label:'Devuelto',cls:'pb-dev',st:'Devuelto'};
+    if(aCargoDe(r))return {label:'Paga '+String(r.aCargo).toLowerCase(),cls:'pb-cot',st:r.payStatus||'Pendiente'};
     // ¿Quién pagó? Lo dice "Pagado por" de cada pago registrado (y el medio de pago de las cuotas)
     // "Cliente directo al proveedor" y "Cliente a Estudio Bianco" = pagó el cliente; "Estudio Bianco al proveedor" = pagó el estudio
     var quienes=movsDeItem(r.id).map(function(p){return String(p.meth||'').split('|').slice(1).join('|').trim();}).concat([r.p1method,r.p2method,r.p3method,r.p4method].map(function(x){return String(x||'').trim();})).filter(Boolean);
@@ -8728,6 +8732,7 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
       +(ps.length?'<select onchange="if(this.value)paqAgregarA(this.value)"><option value="">Agregar a paquete…</option>'+ps.map(function(g){return '<option value="'+e(g)+'">'+e(g)+'</option>';}).join('')+'</select>':'')
       +(enPaq?'<button onclick="paqSacar()">Sacar del paquete</button>':'')
       +'<select title="Lo ve el cliente en su portal" onchange="if(this.value)cuandoPoner(this.value)"><option value="">🛒 Cuándo comprar…</option><option value="ahora">⚡ Comprar ahora</option><option value="despues">✋ No comprar aún</option><option value="fecha">📅 Desde una fecha…</option><option value="quitar">Quitar indicación</option></select>'
+      +'<select title="Productos que compra otro: se ve el precio, no suma al total" onchange="if(this.value)cargoPoner(this.value)"><option value="">👷 A cargo de…</option><option>Constructora</option><option>Mueblista</option><option value="otro">Otro…</option><option value="quitar">Lo compra la clienta (quitar)</option></select>'
       +'<button onclick="optLimpiar()">Cancelar</button>';
     b.classList.add('open');
   }
@@ -8864,6 +8869,25 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
     if(v==='quitar')v='';
     m.forEach(function(r){r.cuando=v;}); sel={}; guardar(); pintarBarra();
     tst(!v?'Indicación quitada':(v==='ahora'?'⚡ ':v==='despues'?'✋ ':'📅 ')+m.length+' producto'+(m.length===1?'':'s')+' marcado'+(m.length===1?'':'s')+'. El cliente lo ve en su portal.');
+  };
+  // ══ A CARGO DE (24-12-2026): items.a_cargo = 'Constructora' | 'Mueblista' | texto | ''. Se ve el precio, no suma al total.
+  window.cargoChip=function(r){
+    if(!r.aCargo||r.cat==='Honorarios')return '';
+    return '<span class="cargo-chip" title="Lo compra '+eS(r.aCargo)+'. No suma al total. Clic para cambiar" onclick="event.stopPropagation();cargoCiclo('+r.id+')">👷 '+eS(r.aCargo)+' · no suma</span>';
+  };
+  function eS(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  window.cargoCiclo=function(id){
+    var r=(items||[]).find(function(x){return x.id===id;}); if(!r)return;
+    r.aCargo=r.aCargo==='Constructora'?'Mueblista':r.aCargo==='Mueblista'?'':'Constructora'; if(r.aCargo)r.cuando='';
+    guardar(); tst(r.aCargo?'👷 A cargo de '+r.aCargo+' · no suma al total':'Vuelve a sumar al total');
+  };
+  window.cargoPoner=function(v){
+    var m=marcados(); if(!m.length)return;
+    if(v==='otro'){var t=prompt('¿Quién lo compra? (ej: Electricista, Gasfíter)','');if(t==null||!String(t).trim()){pintarBarra();return;}v=String(t).trim().slice(0,40);v=v.charAt(0).toUpperCase()+v.slice(1);}
+    if(v==='quitar')v='';
+    m=m.filter(function(r){return r.cat!=='Honorarios';});
+    m.forEach(function(r){r.aCargo=v;if(v)r.cuando='';}); sel={}; guardar(); pintarBarra();
+    tst(v?'👷 '+m.length+' producto'+(m.length===1?'':'s')+' a cargo de '+v+'. Se ve el precio, no suma al total.':'Vuelven a sumar al total');
   };
   window.paqDetalle=function(n){
     var m=paqMiembros(n), on=!m.some(function(r){return r.paqueteDet;});

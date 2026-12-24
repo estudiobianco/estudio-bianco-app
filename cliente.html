@@ -99,7 +99,7 @@ h2.prov-t{font-size:17px;margin:22px 6px 10px;}
 .b-Rechazado{background:var(--gs);color:var(--ink2);}
 .b-Por{background:#fff;color:var(--ink2);}
 .badge.b-comprar{background:#EAF0F8;color:#3B5B86;}
-.badge.b-ahora{background:#FBEBD9;color:#A3561B;font-weight:600;}
+.badge.b-cargo{background:#EEF0F4;color:#4A5468;}.b-ahora{background:#FBEBD9;color:#A3561B;font-weight:600;}
 .badge.b-despues{background:#ECEAF3;color:#5B5585;}
 .ahora-av{display:flex;align-items:center;gap:10px;width:100%;margin:2px 0 12px;border:1px solid #F1D7BC;background:#FDF6EE;border-radius:16px;padding:12px 16px;font:500 13.5px/1.3 var(--fd);color:#7A4316;text-align:left;cursor:pointer;}
 .ahora-av b{font-weight:600;}
@@ -692,6 +692,8 @@ html{overflow-x:clip;}
   function e(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
   function m(n){return '$'+Math.round(n).toLocaleString('es-CL');}
   function fuera(it){return it.grupo&&!it.elegida;}
+  // A cargo de otro (constructora, mueblista…): se ve el precio, no suma a su total ni aparece en Por comprar
+  function aCargo(it){return it.aCargo||'';}
   function sub(it){return (+it.cant||1)*(+it.precio||0)+(+it.despacho||0);} // incluye despacho
   function urlOk(u){return /^https?:\/\//i.test(String(u||'').trim());}
   function est(it){return it.estado||'Por revisar';}
@@ -895,7 +897,7 @@ html{overflow-x:clip;}
   function hayPagos(){if((D.plan||[]).length||pgHon().length||(D.abonos||[]).length)return true;return (D.items||[]).some(function(it){return !fuera(it)&&(it.pedido||it.llega||it.llego||it.instala||it.vence||(it.pagos||[]).length);});}
 
   function pintar(){
-    var its=D.items, sumable=function(it){return !fuera(it)&&est(it)!=='Rechazado';};
+    var its=D.items, sumable=function(it){return !fuera(it)&&est(it)!=='Rechazado'&&!aCargo(it);};
     var total=its.reduce(function(a,it){return a+(sumable(it)?sub(it):0);},0), pagado=its.reduce(function(a,it){return a+(sumable(it)?Math.min(+it.pagado||0,sub(it)):0);},0);
     // Abonos del proyecto (transferencias a proveedores que no son de un producto): también son pagos (misma regla que la app)
     pagado=Math.min(total,pagado+(D.abonos||[]).reduce(function(a,x){return a+(+x.monto||0);},0));
@@ -1081,7 +1083,7 @@ html{overflow-x:clip;}
   // Cuándo comprar (lo marca el estudio): 'ahora' | 'despues' | 'fecha' (comprar desde it.cuando) | '' si ya está comprado o pagado
   function hoyISO(){var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
   function cuandoDe(it){
-    var c=it.cuando||''; if(!c||fuera(it)||est(it)==='Rechazado')return '';
+    var c=it.cuando||''; if(!c||fuera(it)||est(it)==='Rechazado'||aCargo(it))return '';
     if((it.compra&&it.compra.fecha)||it.pedido||it.llego||(it.entrega&&it.entrega!=='Por pedir'))return '';
     if(pagEst(it)===2)return '';
     if(c==='ahora'||c==='despues')return c;
@@ -1129,6 +1131,7 @@ html{overflow-x:clip;}
   }
   window.ebComp=function(x){compModo=x;pintar();};
   function badgeCompra(it){
+    if(aCargo(it))return '<span class="badge b-cargo">👷 Lo compra '+e(String(aCargo(it)).toLowerCase()==='constructora'?'la constructora':String(aCargo(it)).toLowerCase()==='mueblista'?'el mueblista':aCargo(it))+' · no suma a tu total</span>';
     var c=cuandoDe(it);
     if(c==='ahora')return '<span class="badge b-ahora">⚡ Comprar ahora</span>';
     if(c==='despues')return '<span class="badge b-despues">✋ No comprar aún · te avisamos</span>';
@@ -1148,7 +1151,7 @@ html{overflow-x:clip;}
       return '<div class="paq-it">'+(x.imagen?'<img src="'+e(x.imagen)+'" alt="" loading="lazy">':'<i></i>')+'<div><b>'+e(cap(x.item))+'</b><span>'+[(+x.cant>1?x.cant+' u.':''),cap(x.espacio||'')].filter(Boolean).map(e).join(' · ')+'</span></div><em>'+(+x.total>0?m(x.total):'')+'</em></div>';
     }).join('')+'</div>';
   }
-  function porComprar(it){if(paqPagado(it))return false;var s=est(it);return (s==='Aprobado'||s==='Por revisar')&&!fuera(it)&&(!it.entrega||it.entrega==='Por pedir')&&!it.pedido&&!(it.compra&&it.compra.fecha)&&!it.llego;}
+  function porComprar(it){if(paqPagado(it)||aCargo(it))return false;var s=est(it);return (s==='Aprobado'||s==='Por revisar')&&!fuera(it)&&(!it.entrega||it.entrega==='Por pedir')&&!it.pedido&&!(it.compra&&it.compra.fecha)&&!it.llego;}
   var ICO_CARRO='<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="vertical-align:-2px;margin-right:4px;"><path d="M3 4h2l2.4 11h10.2L20 8H6.2"/><circle cx="9.5" cy="19" r="1.4"/><circle cx="16.5" cy="19" r="1.4"/></svg>';
   // Aprobar / Descartar: si ya respondió, un solo botón grande con su respuesta (al tocarlo se deshace)
   function botonesDecision(it,es_){
@@ -1305,7 +1308,7 @@ html{overflow-x:clip;}
   function fechaLarga(d){if(!d)return '';var x=new Date(String(d).slice(0,10)+'T12:00:00');return isNaN(x)?d:x.toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});}
   function htmlAvance(){
     var sg=D.seguimiento||{}, et=sg.etapa||'', fe=sg.fechas||{}, cerrado=et==='cerrado', idx=cerrado?ETAPAS.length:ETAPAS.map(function(x){return x[0];}).indexOf(et);
-    var its=D.items.filter(function(it){return !fuera(it)&&est(it)!=='Rechazado';});
+    var its=D.items.filter(function(it){return !fuera(it)&&est(it)!=='Rechazado'&&!aCargo(it);});
     var hoyS=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Santiago'});
     if(idx<0){idx=0;ETAPAS.forEach(function(x,i){if(fe[x[0]]&&fe[x[0]]<=hoyS)idx=i;});}
     var h='';
@@ -1523,7 +1526,7 @@ html{overflow-x:clip;}
   function grupoLista(t,arr){return arr.length?'<h4>'+t+' ('+arr.length+')</h4><ul>'+arr.map(function(it){return '<li>'+e(it.item)+(+it.precio>0?' · '+m(sub(it)):'')+'</li>';}).join('')+'</ul>':'';}
   function mostrarResumen(nom,fecha){
     var its=D.items, by=function(s){return its.filter(function(it){return est(it)===s;});};
-    var total=its.reduce(function(a,it){return a+(fuera(it)?0:sub(it));},0);
+    var total=its.reduce(function(a,it){return a+(fuera(it)||aCargo(it)?0:sub(it));},0);
     var cuerpo='<p><b>'+e(D.proyecto.nombre)+'</b><br>Revisado por '+e(nom)+' el '+e(fecha||'')+'</p>'
       +'<p>Total con lo elegido: <b>'+m(total)+'</b></p>'
       +grupoLista('Aprobados',by('Aprobado'))+grupoLista('Con cambios pedidos',by('Cambios solicitados'))+grupoLista('Descartados',by('Rechazado'))+grupoLista('Sin responder',by('Por revisar'));
