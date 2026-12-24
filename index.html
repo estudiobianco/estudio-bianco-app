@@ -1892,7 +1892,9 @@ function rC(){
   // Por proveedor (23-12-2026): "Ledstudio" y "LEDSTUDIO" van juntos; queda el nombre como está escrito en Proveedores
   const _provNombre={};
   if(porProv)f.forEach(r=>{const s=(r.supplier||'').trim().replace(/\s+/g,' ');if(!s)return;const k=s.toLowerCase();if(!_provNombre[k])_provNombre[k]=s;});
-  const grpDe=r=>r.cat==='Honorarios'?'Honorarios del estudio':porProv?(_provNombre[(r.supplier||'').trim().replace(/\s+/g,' ').toLowerCase()]||'Sin proveedor'):(porEsp?(_espNombre[(r.space||'').trim().replace(/\s+/g,' ').toLowerCase()]||'Sin espacio'):r.cat);
+  const grpDe0=r=>r.cat==='Honorarios'?'Honorarios del estudio':porProv?(_provNombre[(r.supplier||'').trim().replace(/\s+/g,' ').toLowerCase()]||'Sin proveedor'):(porEsp?(_espNombre[(r.space||'').trim().replace(/\s+/g,' ').toLowerCase()]||'Sin espacio'):r.cat);
+  // Obra con productos dentro (24-12-2026): los de adentro van en el grupo del principal, justo debajo de él
+  const grpDe=r=>{const p=typeof obraPadreDe==='function'?obraPadreDe(r):null;return p&&f.indexOf(p)>=0?grpDe0(p):grpDe0(r);};
   const ordCat=c=>{if(c==='Honorarios del estudio')return 100;const i=CAT_OPTS.indexOf(c);return i<0?99:i;};
   let cats=[...new Set(f.map(grpDe))];
   if(porProv)cats.sort((a,b)=>(a==='Honorarios del estudio')-(b==='Honorarios del estudio')||(a==='Sin proveedor')-(b==='Sin proveedor')||a.localeCompare(b,'es'));
@@ -1906,6 +1908,7 @@ function rC(){
     group=group.slice().sort((a,b)=>ordenItem(a)-ordenItem(b));
     if(typeof optOrdenar==='function')group=optOrdenar(group);
     if(typeof paqOrdenar==='function')group=paqOrdenar(group);
+    if(typeof obraOrdenar==='function')group=obraOrdenar(group);
     const catTotal=group.reduce((a,r)=>a+rT(r),0);
     const catPaid=group.reduce((a,r)=>a+tp(r),0);
     const catPendN=group.filter(r=>r.payStatus==='Pendiente').length;
@@ -1951,6 +1954,7 @@ function rC(){
     const tbody=document.createElement('tbody');
     let _optPrev='';
     group.forEach(r=>{
+      if(typeof obraFila==='function'&&obraFila(r,tbody))return;
       if(typeof paqFila==='function'&&paqFila(r,group,tbody))return;
       const t=rTraw(r), _fuera=optFuera(r);
       if(r.optGroup&&r.optGroup!==_optPrev&&typeof optCabecera==='function'){const oh=document.createElement('tr');oh.className='opt-hdr';oh.innerHTML=optCabecera(r.optGroup,12);tbody.appendChild(oh);}
@@ -1970,6 +1974,7 @@ function rC(){
       if(r.optGroup)tr.className='opt-row'+(_fuera?' fuera':'');
       if(r.paquete)tr.className=(tr.className?tr.className+' ':'')+'paq-row';
       tr.setAttribute('data-id',r.id);
+      if(typeof obraMarcar==='function')obraMarcar(r,tr);
       tr.innerHTML=`
         <td style="${TD}"><div class="opt-c0"><span class="drag-h" draggable="true" data-id="${r.id}" title="Arrastra para mover">⋮⋮</span>${typeof optCasilla==='function'?optCasilla(r):''}<button class="xb" id="${bid}" onclick="abrirFicha(${r.id})" title="Abrir ficha del producto">›</button></div></td>
         <td style="${TD}">${img}</td>
@@ -8903,20 +8908,90 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
   window.obraTotal=function(p){return (aCargoDe(p)?0:rTraw(p))+hijosDe(p.id).filter(function(x){return !x.aCargo;}).reduce(function(a,x){return a+rT(x);},0);};
   function obraChip(r){
     var h=hijosDe(r.id); if(!h.length)return '';
-    var on=window.__obraVer===r.id;
-    return '<span class="cargo-chip obra-chip'+(on?' on':'')+'" title="'+(on?'Volver a ver todo el listado':'Ver solo lo que va dentro')+'" onclick="event.stopPropagation();obraVer('+r.id+')">📋 Incluye '+h.length+' · obra '+fm(obraTotal(r))+(on?' · ✕ ver todo':'')+'</span>';
+    return '<span class="cargo-chip obra-chip" title="Abrir o cerrar todo lo que va dentro de la obra" onclick="event.stopPropagation();obraVer('+r.id+')">🏗️ Obra · '+h.length+' dentro · total '+fm(obraTotal(r))+'</span>';
   }
-  window.obraVer=function(id){window.__obraVer=window.__obraVer===id?0:id;try{rC();}catch(e){}if(window.__obraVer)tst('Mostrando solo lo que va dentro de la obra. Toca la etiqueta para volver.');};
+  // ══ OBRA COMO BLOQUE (24-12-2026, pedido de Ankel): ya no filtra el listado. Los productos de adentro van justo debajo
+  // del principal: primero los adicionales (abiertos) y después lo ya incluido, por categoría (cerradas al inicio).
+  window.__obraVer=0; window.__obraAb=window.__obraAb||{};
+  function padreDe(r){if(!r||!r.dentroDe||r.id===r.dentroDe)return null;var p=itPorId(r.dentroDe);return p&&!p.dentroDe?p:null;}
+  window.obraPadreDe=padreDe;
+  function subDe(r){return r.aCargo?(r.cat||'Sin categoría'):'+ad';}
+  function ordCatO(c){var i=CAT_OPTS.indexOf(c);return i<0?99:i;}
+  function obAbierto(pid,k){var v=window.__obraAb[pid+'|'+k];return v===undefined?k==='+ad':!!v;}
+  window.obraOrdenar=function(g){
+    var ids={}; g.forEach(function(r){ids[r.id]=1;});
+    function esH(r){var p=padreDe(r);return !!(p&&ids[p.id]);}
+    if(!g.some(esH))return g;
+    var out=[];
+    g.forEach(function(r){
+      if(esH(r))return;
+      out.push(r);
+      var h=g.filter(function(x){return x.dentroDe===r.id&&esH(x);});
+      h.sort(function(a,b){var ka=subDe(a),kb=subDe(b);return (kb==='+ad')-(ka==='+ad')||ordCatO(ka)-ordCatO(kb)||ka.localeCompare(kb,'es')||ordenItem(a)-ordenItem(b);});
+      out.push.apply(out,h);
+    });
+    return out;
+  };
+  // Cabecera de cada categoría dentro de la obra; devuelve true si la fila va escondida (categoría cerrada)
+  window.obraFila=function(r,tbody){
+    var p=padreDe(r);
+    if(!p||!tbody.querySelector('tr[data-id="'+p.id+'"]')){tbody.__obraK='';window.__obraCur=0;return false;}
+    var k=subDe(r), key=p.id+'|'+k, ab=obAbierto(p.id,k);
+    window.__obraCur=p.id;
+    if(tbody.__obraK!==key){
+      tbody.__obraK=key;
+      var hs=hijosDe(p.id).filter(function(x){return subDe(x)===k&&!x.descartado;});
+      var tot=hs.reduce(function(a,x){return a+rTraw(x);},0);
+      var tr=document.createElement('tr'); tr.className='obra-sub'+(ab?' ab':''); tr.setAttribute('data-obra',p.id);
+      var ke=encodeURIComponent(k).replace(/'/g,'%27');
+      tr.innerHTML='<td colspan="13" onclick="obraSub('+p.id+',decodeURIComponent(\''+ke+'\'))" title="'+(ab?'Cerrar':'Abrir')+'"><span class="ob-fl">'+(ab?'▾':'›')+'</span>'
+        +(k==='+ad'?'<b>+ Adicionales</b> · '+hs.length+' · <span class="ob-ad">suman a la obra</span>':'<b>'+eS(k)+'</b> · '+hs.length+' producto'+(hs.length===1?'':'s')+' · <span class="ob-in">✓ ya incluidos en la obra</span>')
+        +(tot>0?'<span class="ob-tot">'+(k==='+ad'?'+ ':'')+fm(tot)+'</span>':'')+'</td>';
+      tbody.appendChild(tr);
+    }
+    return !ab;
+  };
+  window.obraMarcar=function(r,tr){
+    if(window.__obraCur&&r.dentroDe===window.__obraCur){tr.classList.add('obra-hijo');tr.setAttribute('data-obra',window.__obraCur);}
+    else if(hijosDe(r.id).length&&!r.dentroDe){tr.classList.add('obra-padre');tr.setAttribute('data-obra',r.id);}
+  };
+  window.obraSub=function(pid,k){window.__obraAb[pid+'|'+k]=!obAbierto(pid,k);try{rC();}catch(e){}};
+  // Clic en la etiqueta de la obra: abre todo (o cierra todo si ya estaba abierto)
+  window.obraVer=function(id){
+    var ks={}; hijosDe(id).forEach(function(x){ks[subDe(x)]=1;});
+    var todo=Object.keys(ks).every(function(k){return obAbierto(id,k);});
+    Object.keys(ks).forEach(function(k){window.__obraAb[id+'|'+k]=!todo;});
+    try{rC();}catch(e){}
+  };
+  function labIncl(p){return /mueblist/i.test((p&&p.supplier)||'')?'Mueblista':((p&&p.aCargo)||'Constructora');}
+  // ✓ Incluido ⇄ + Adicional
+  window.obraIncl=function(id){
+    var r=itPorId(id), p=padreDe(r); if(!r||!p)return;
+    if(r.aCargo){r.aCargo='';}else{r.aCargo=labIncl(p);r.cuando='';}
+    guardar(); tst(r.aCargo?'✓ Incluido en la obra: no suma aparte':'+ Adicional: suma a la obra');
+  };
+  // Meter un producto en la obra (arrastrándolo con ⋮⋮) o sacarlo
+  window.obraMeter=function(id,pid){
+    var r=itPorId(id), p=itPorId(pid); if(!r||!p||r.id===p.id||r.cat==='Honorarios')return;
+    if(hijosDe(r.id).length){tst('Ese producto tiene otros dentro: no se puede meter en otra obra');return;}
+    r.dentroDe=p.id; if(!r.aCargo)r.aCargo=labIncl(p); r.cuando='';
+    window.__obraAb[p.id+'|'+subDe(r)]=true;
+    guardar(); tst('🏗️ «'+corto(r.item,30)+'» ahora va dentro de la obra, como ✓ incluido. Toca la etiqueta si es adicional.');
+  };
+  window.obraSacar=function(id){
+    var r=itPorId(id); if(!r||!r.dentroDe)return;
+    r.dentroDe=0; r.aCargo=''; guardar(); tst('Fuera de la obra: vuelve a su categoría y suma al total');
+  };
   function obraOpts(){
     var m=marcados(), ids={}; m.forEach(function(r){ids[r.id]=1;});
     var c=(items||[]).filter(function(r){return !ids[r.id]&&!r.dentroDe&&r.cat!=='Honorarios'&&(hijosDe(r.id).length||rTraw(r)>0);});
     c.sort(function(a,b){return (hijosDe(b.id).length?1:0)-(hijosDe(a.id).length?1:0)||rTraw(b)-rTraw(a);});
-    var h=c.slice(0,4).map(function(p){var n=eS(corto(p.item,34));return '<option value="in:'+p.id+'">📋 Dentro de «'+n+'» · ya incluido</option><option value="ad:'+p.id+'">📋 Dentro de «'+n+'» · adicional, suma</option>';}).join('');
+    var h=c.slice(0,4).map(function(p){var n=eS(corto(p.item,34));return '<option value="in:'+p.id+'">🏗️ Dentro de «'+n+'» · ya incluido</option><option value="ad:'+p.id+'">🏗️ Dentro de «'+n+'» · adicional, suma</option>';}).join('');
     if(m.some(function(r){return r.dentroDe;}))h+='<option value="fuera">Sacar de la obra</option>';
     return h;
   }
   window.cargoChip=function(r){
-    if(r.dentroDe&&r.cat!=='Honorarios'){var p=itPorId(r.dentroDe);if(p)return '<span class="cargo-chip" title="Va dentro de: '+eS(p.item)+(r.aCargo?'. Ya está incluido en su precio: no suma.':'. Es un adicional: suma al total de la obra.')+' Clic para ver la obra" onclick="event.stopPropagation();obraVer('+p.id+')">📋 En '+eS(corto(p.item,22))+' · '+(r.aCargo?'incluido':'adicional')+'</span>';}
+    if(r.dentroDe&&r.cat!=='Honorarios'){var p=itPorId(r.dentroDe);if(p)return '<span class="cargo-chip '+(r.aCargo?'inc-chip':'ad-chip')+'" title="Dentro de: '+eS(p.item)+(r.aCargo?'. Ya está incluido en el precio de la obra: no suma aparte.':'. Es un adicional: suma al total de la obra.')+' Clic para cambiar" onclick="event.stopPropagation();obraIncl('+r.id+')">'+(r.aCargo?'✓ Incluido en la obra':'+ Adicional de la obra')+'</span>';}
     var oc=obraChip(r);
     if(!r.aCargo||r.cat==='Honorarios')return oc;
     return oc+'<span class="cargo-chip" title="Lo compra '+eS(r.aCargo)+'. No suma al total. Clic para cambiar" onclick="event.stopPropagation();cargoCiclo('+r.id+')">👷 '+eS(r.aCargo)+' · no suma</span>';
@@ -8938,7 +9013,7 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
       m=m.filter(function(r){return r.id!==p.id;});
       m.forEach(function(r){r.dentroDe=p.id;r.aCargo=dm[1]==='in'?lab:'';if(dm[1]==='in')r.cuando='';});
       sel={}; guardar(); pintarBarra();
-      tst('📋 '+m.length+' producto'+(m.length===1?'':'s')+' dentro de «'+corto(p.item,30)+'»'+(dm[1]==='in'?': ya incluidos, no suman.':': adicionales, suman a la obra.'));
+      tst('🏗️ '+m.length+' producto'+(m.length===1?'':'s')+' dentro de «'+corto(p.item,30)+'»'+(dm[1]==='in'?': ya incluidos, no suman.':': adicionales, suman a la obra.'));
       return;
     }
     if(v==='fuera'){m.forEach(function(r){r.dentroDe=0;});sel={};guardar();pintarBarra();tst('Fuera de la obra');return;}
@@ -9789,32 +9864,62 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
 tr.drag-src{opacity:.35;}
 tr.drop-arriba td{box-shadow:inset 0 2px 0 var(--ac);}
 tr.drop-abajo td{box-shadow:inset 0 -2px 0 var(--ac);}
+tr.drop-obra td{background:#E4F3E9 !important;box-shadow:inset 0 0 0 2px #2A5C45;}
+tr.drop-fuera td{box-shadow:inset 0 2px 0 #D9962B;}
+tr.obra-padre td{background:#F4F8F5;}
+tr.obra-sub td{padding:6px 10px 6px 34px;font-size:11.5px;color:var(--tx2);background:#F8FAF8;border-bottom:1px solid var(--bd);cursor:pointer;user-select:none;}
+tr.obra-sub td:hover{background:#EEF4F0;}
+tr.obra-sub .ob-fl{display:inline-block;width:14px;color:#2A5C45;font-weight:700;}
+tr.obra-sub b{color:var(--tx);font-weight:600;}
+tr.obra-sub .ob-in{color:#2A5C45;}
+tr.obra-sub .ob-ad{color:#A86A12;}
+tr.obra-sub .ob-tot{float:right;font-variant-numeric:tabular-nums;color:var(--tx2);}
+tr.obra-hijo td:first-child{box-shadow:inset 3px 0 0 #BFD8C8;}
+tr.obra-hijo td:nth-child(2){padding-left:18px !important;}
+.cargo-chip.inc-chip{background:#E4F3E9;color:#2A5C45;}
+.cargo-chip.ad-chip{background:#FBF0DC;color:#A86A12;}
 </style>
 <script>
 // ══════════════════════════════════════════════════
 // MOVER PRODUCTOS: se arrastran dentro de su grupo (categoría o espacio). La posición se guarda en items.sort_order.
 // ══════════════════════════════════════════════════
 (function(){
-  var arrastrando=null, origenTbody=null;
-  function limpiar(){document.querySelectorAll('tr.drop-arriba,tr.drop-abajo').forEach(function(t){t.classList.remove('drop-arriba','drop-abajo');});}
+  var arrastrando=null, origenTbody=null, origenObra=0;
+  function limpiar(){document.querySelectorAll('tr.drop-arriba,tr.drop-abajo,tr.drop-obra,tr.drop-fuera').forEach(function(t){t.classList.remove('drop-arriba','drop-abajo','drop-obra','drop-fuera');});}
+  // Soltar sobre la obra (su fila, una categoría de adentro o un producto de adentro) = meterlo en la obra.
+  // Si ya está dentro de esa misma obra, es solo mover de lugar.
+  function obraDestino(tr){
+    var o=+tr.getAttribute('data-obra')||0; if(!o||arrastrando==null||o===arrastrando)return 0;
+    var r=(items||[]).find(function(x){return x.id===arrastrando;});
+    if(r&&r.dentroDe===o)return 0;
+    return o;
+  }
   document.addEventListener('dragstart',function(ev){
     var h=ev.target.closest&&ev.target.closest('.drag-h'); if(!h)return;
-    var tr=h.closest('tr'); arrastrando=+h.getAttribute('data-id'); origenTbody=tr.parentNode;
+    var tr=h.closest('tr'); arrastrando=+h.getAttribute('data-id'); origenTbody=tr.parentNode; origenObra=+(tr.classList.contains('obra-hijo')&&tr.getAttribute('data-obra'))||0;
     try{ev.dataTransfer.setData('text/plain',String(arrastrando));ev.dataTransfer.effectAllowed='move';ev.dataTransfer.setDragImage(tr,20,20);}catch(x){}
     setTimeout(function(){tr.classList.add('drag-src');},0);
   });
   document.addEventListener('dragover',function(ev){
     if(arrastrando==null)return;
-    var tr=ev.target.closest&&ev.target.closest('tr[data-id]');
-    if(!tr||tr.parentNode!==origenTbody)return;
+    var tr=ev.target.closest&&ev.target.closest('tr[data-id],tr.obra-sub');
+    if(!tr)return;
+    var dObra=obraDestino(tr);
+    if(dObra){ev.preventDefault();limpiar();tr.classList.add('drop-obra');return;}
+    if(!tr.getAttribute('data-id'))return;
+    if(tr.parentNode!==origenTbody){if(origenObra){ev.preventDefault();limpiar();tr.classList.add('drop-fuera');}return;}
     ev.preventDefault(); limpiar();
     if(+tr.getAttribute('data-id')===arrastrando)return;
     var r=tr.getBoundingClientRect(); tr.classList.add(ev.clientY<r.top+r.height/2?'drop-arriba':'drop-abajo');
   });
   document.addEventListener('drop',function(ev){
     if(arrastrando==null)return;
-    var tr=ev.target.closest&&ev.target.closest('tr[data-id]');
-    if(!tr||tr.parentNode!==origenTbody){fin();return;}
+    var tr=ev.target.closest&&ev.target.closest('tr[data-id],tr.obra-sub');
+    if(!tr){fin();return;}
+    var dObra=obraDestino(tr), idA=arrastrando;
+    if(dObra){ev.preventDefault();fin();if(typeof obraMeter==='function')obraMeter(idA,dObra);return;}
+    if(tr.getAttribute('data-id')&&tr.parentNode!==origenTbody&&origenObra){ev.preventDefault();fin();if(typeof obraSacar==='function')obraSacar(idA);return;}
+    if(!tr.getAttribute('data-id')||tr.parentNode!==origenTbody){fin();return;}
     ev.preventDefault();
     var destino=+tr.getAttribute('data-id'), arriba=tr.classList.contains('drop-arriba');
     if(destino===arrastrando){fin();return;}

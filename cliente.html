@@ -99,7 +99,16 @@ h2.prov-t{font-size:17px;margin:22px 6px 10px;}
 .b-Rechazado{background:var(--gs);color:var(--ink2);}
 .b-Por{background:#fff;color:var(--ink2);}
 .badge.b-comprar{background:#EAF0F8;color:#3B5B86;}
-.badge.ob-suma{background:var(--s2,#f4f2ee);border-radius:10px;padding:8px 12px;font-size:13px;}.ob-suma div{display:flex;justify-content:space-between;padding:2px 0;}.ob-nota{font-size:12px;color:var(--tx3,#888);margin:0 0 6px;}.b-cargo{background:#EEF0F4;color:#4A5468;}.b-ahora{background:#FBEBD9;color:#A3561B;font-weight:600;}
+.ob-suma{background:var(--card2);border-radius:10px;padding:8px 12px;font-size:13px;}.ob-suma div{display:flex;justify-content:space-between;padding:2px 0;}.ob-nota{font-size:12px;color:var(--ink2);margin:0 0 6px;line-height:1.45;}
+.ob-cat{border:1px solid var(--line);border-radius:12px;margin:6px 0;background:var(--card);overflow:hidden;}
+.ob-cat summary{display:flex;align-items:center;gap:8px;padding:10px 12px;cursor:pointer;font-size:13.5px;font-weight:500;list-style:none;}
+.ob-cat summary::-webkit-details-marker{display:none;}
+.ob-cat summary::before{content:'›';color:var(--ac);font-weight:700;width:12px;display:inline-block;transition:transform .2s;}
+.ob-cat[open] summary::before{transform:rotate(90deg);}
+.ob-cat summary span{flex:1;}
+.ob-cat summary em{font-style:normal;font-size:12px;color:var(--ink2);}
+.ob-cat .paq-lista{padding:0 10px 8px;}
+.badge.b-cargo{background:#EEF0F4;color:#4A5468;}.b-ahora{background:#FBEBD9;color:#A3561B;font-weight:600;}
 .badge.b-despues{background:#ECEAF3;color:#5B5585;}
 .ahora-av{display:flex;align-items:center;gap:10px;width:100%;margin:2px 0 12px;border:1px solid #F1D7BC;background:#FDF6EE;border-radius:16px;padding:12px 16px;font:500 13.5px/1.3 var(--fd);color:#7A4316;text-align:left;cursor:pointer;}
 .ahora-av b{font-weight:600;}
@@ -1154,7 +1163,14 @@ html{overflow-x:clip;}
     var h='';
     if(ic.extra>0)h+='<div class="pn-sub">Cómo se suma</div><div class="ob-suma"><div><span>Presupuesto de obra</span><b>'+m(ic.base)+'</b></div><div><span>Adicionales</span><b>+ '+m(ic.extra)+'</b></div></div>';
     if(ad.length)h+='<div class="pn-sub">Adicionales (se suman)</div><div class="paq-lista">'+ad.map(fila).join('')+'</div>';
-    if(inc.length)h+='<div class="pn-sub">Ya incluido en el presupuesto ('+inc.length+')</div><p class="ob-nota">Lo especificamos nosotros y lo compra la constructora: no pagas nada extra por esto.</p><div class="paq-lista">'+inc.map(fila).join('')+'</div>';
+    if(inc.length){
+      // Lo ya incluido, por categoría (cerradas al inicio: se abren tocando)
+      var cats={}, orden=[]; inc.forEach(function(x){var c=x.cat||'Otros';if(!cats[c]){cats[c]=[];orden.push(c);}cats[c].push(x);});
+      var OC=['Obra','Revestimientos y acabados','Iluminación','Mobiliario','Mobiliario a medida','Decoración e instalaciones','Materiales','Equipamiento','Arte'];
+      orden.sort(function(a,b){var ia=OC.indexOf(a),ib=OC.indexOf(b);return (ia<0?99:ia)-(ib<0?99:ib)||a.localeCompare(b,'es');});
+      h+='<div class="pn-sub">✓ Ya incluido en el precio de la obra ('+inc.length+')</div><p class="ob-nota">Lo especificamos nosotros y lo compra la constructora: ya está dentro de los '+m(it.precio)+'. No pagas nada extra por esto.</p>'
+        +orden.map(function(c){var l=cats[c];return '<details class="ob-cat"><summary><span>'+e(c)+'</span><em>'+l.length+' producto'+(l.length===1?'':'s')+'</em></summary><div class="paq-lista">'+l.map(fila).join('')+'</div></details>';}).join('');
+    }
     return h;
   }
   function paqLista(it){
@@ -1186,7 +1202,7 @@ html{overflow-x:clip;}
     if(nOp)h+='<div class="opn">Opción '+nOp+' de '+nTot+(it.elegida?' · en el total':' · alternativa')+'</div>'
       +'<div class="cab"><div><div class="nm" title="'+e(it.item)+'">'+e(it.item)+'</div><div class="esp">'+e(it.espacio||'')+'</div></div><div class="t">'+precio+'</div></div>';
     else if(it.paquete)h+='<div class="nm" title="'+e(it.item)+'">📦 '+e(it.item)+'</div><div class="pr"><span class="u">'+it.paquete.n+' productos'+(it.espacio?' · '+e(it.espacio):'')+'</span><span class="t">'+precio+'</span></div>';
-    else h+='<div class="nm" title="'+e(it.item)+'">'+(it.incluye?'📋 ':'')+e(it.item)+'</div><div class="pr"><span class="u">'+e(it.espacio||'')+'</span><span class="t">'+precio+'</span></div>'+(it.incluye?obraLinea(it):'');
+    else h+='<div class="nm" title="'+e(it.item)+'">'+(it.incluye?'🏗️ ':'')+e(it.item)+'</div><div class="pr"><span class="u">'+e(it.espacio||'')+'</span><span class="t">'+precio+'</span></div>'+(it.incluye?obraLinea(it):'');
     h+='<div class="icos">'+ico+'</div>';
     h+=it.paquete?paqLinea(it):botonesDecision(it,es_);
     // Comentar / pedir cambios (un solo botón), luego los comentarios plegables y "Revisar en detalle"
