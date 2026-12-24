@@ -4745,11 +4745,35 @@ function renderGantt(){
         var c=cambios('items',pid,snapshot);
         if(!c.nuevas.length&&!c.parches.length){ setStatus('ok'); return; }
         setStatus('saving');
-        var pNuevas=c.nuevas.length?subirNuevas(c.nuevas):Promise.resolve(0);
+        var pNuevas=c.nuevas.length?evitarChoques(c.nuevas).then(subirNuevas):Promise.resolve(0);
         pNuevas.then(function(e1){
           return aplicarParches('items',pid,c.parches,function(r){return 'project_id=eq.'+encodeURIComponent(pid)+'&id=eq.'+encodeURIComponent(r.id);}).then(function(e2){setStatus((e1||e2)?'err':'ok');});
         });
       });
+      // Choque de números (24-12-2026): dos personas agregan productos a la vez y a ambos les toca el mismo número.
+      // Antes, el segundo pisaba al primero en la nube. Ahora, si el número ya lo usa OTRO producto, este recibe uno libre.
+      function evitarChoques(rows){
+        var ids=rows.map(function(r){return +r.id;}).filter(function(x){return x>0;});
+        if(!ids.length)return Promise.resolve(rows);
+        var q=URL+'/rest/v1/items?project_id=eq.'+encodeURIComponent(pid)+'&select=id,item&id=in.('+ids.join(',')+')';
+        return fetch(q,{headers:H}).then(function(r){return r.ok?r.json():[];}).then(function(ya){
+          var choca={}; (ya||[]).forEach(function(x){var mio=rows.find(function(r){return +r.id===+x.id;});if(mio&&String(mio.item||'').trim()!==String(x.item||'').trim())choca[x.id]=1;});
+          if(!Object.keys(choca).length)return rows;
+          return fetch(URL+'/rest/v1/items?project_id=eq.'+encodeURIComponent(pid)+'&select=id&order=id.desc&limit=1',{headers:H}).then(function(r){return r.ok?r.json():[];}).then(function(mx){
+            var max=+((mx&&mx[0]&&mx[0].id)||0); its.forEach(function(x){if(+x.id>max)max=+x.id;});
+            var cambio={};
+            rows.forEach(function(row){if(!choca[row.id])return;var viejo=row.id,nuevo=++max;cambio[viejo]=nuevo;row.id=nuevo;var loc=its.find(function(x){return x.id===viejo;});if(loc)loc.id=nuevo;});
+            its.forEach(function(x){if(x.dentroDe&&cambio[x.dentroDe])x.dentroDe=cambio[x.dentroDe];});
+            rows.forEach(function(row){if(row.dentro_de&&cambio[row.dentro_de])row.dentro_de=cambio[row.dentro_de];});
+            try{if(typeof fichaId!=='undefined'&&cambio[fichaId])fichaId=cambio[fichaId];}catch(e){}
+            try{if(typeof nii!=='undefined'&&nii<=max)nii=max+1;}catch(e){}
+            try{localStorage.setItem('ar6_p'+pid+'_items',JSON.stringify(its));}catch(e){}
+            try{console.warn('[EB] Número de producto ocupado en la nube, se cambió:',cambio);}catch(e){}
+            setTimeout(function(){try{rC();}catch(e){}},50);
+            return rows;
+          });
+        }).catch(function(){return rows;});
+      }
       // Productos nuevos: se insertan completos
       function subirNuevas(rows){
         return doUpsert(rows).then(function(r){
