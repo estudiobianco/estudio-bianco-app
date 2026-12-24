@@ -36,7 +36,7 @@ function anidarObra(lista) {
     return Object.assign({}, x, {
       cant: 1, precio: base + extra, despacho: 0,
       pagado: (+x.pagado || 0) + adic.reduce((a, y) => a + (+y.pagado || 0), 0),
-      incluye: { base: base, extra: extra, lista: h.filter(cuenta).map(y => ({ item: y.item, cant: y.cant, total: tot(y), espacio: y.espacio, imagen: y.imagen, link: y.link, proveedor: y.proveedor, suma: !y.aCargo })) }
+      incluye: { base: base, extra: extra, lista: h.filter(cuenta).map(y => ({ cat: y.cat || '', item: y.item, cant: y.cant, total: tot(y), espacio: y.espacio, imagen: y.imagen, link: y.link, proveedor: y.proveedor, suma: !y.aCargo })) }
     });
   });
 }
