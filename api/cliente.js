@@ -13,12 +13,33 @@
 
 const SB_URL = 'https://iucjhzsnlotojvpyjcfo.supabase.co';
 const DECISIONES = ['Aprobado', 'Cambios solicitados', 'Rechazado', 'Por revisar', '']; // 'Por revisar' = deshacer la respuesta
-const CAMPOS_ITEM = 'id,cat,item,supplier,qty,unit,space,specs,product_url,image_url,delivery_status,client_status,opt_group,opt_sel,opt_rec,sort_order,client_note,order_date,est_delivery,actual_delivery,order_num,delivery_resp,ship_cost,pay_status,p1amt,p2amt,p3amt,p4amt,p1date,p2date,p3date,p4date,p1method,p2method,p3method,p4method,install_date,vence,paquete,paquete_det,cuando,a_cargo';
+const CAMPOS_ITEM = 'id,cat,item,supplier,qty,unit,space,specs,product_url,image_url,delivery_status,client_status,opt_group,opt_sel,opt_rec,sort_order,client_note,order_date,est_delivery,actual_delivery,order_num,delivery_resp,ship_cost,pay_status,p1amt,p2amt,p3amt,p4amt,p1date,p2date,p3date,p4date,p1method,p2method,p3method,p4method,install_date,vence,paquete,paquete_det,cuando,a_cargo,dentro_de';
 
 // PAQUETES: los productos con el mismo items.paquete se mandan al portal como UNA sola tarjeta con su total.
 // El detalle (lista de productos) solo va si el estudio activó paquete_det='1'. La tarjeta usa el id del primer producto
 // (asi los comentarios quedan en ese producto); el cliente no aprueba ni descarta un paquete.
 const ORD_ENTREGA = ['Por pedir', 'Pedido confirmado', 'En fabricación', 'Por despachar', 'En tránsito', 'Entregado'];
+// Obra con productos dentro (24-12-2026): lo que va "dentro de" otro producto no sale suelto; se ve en el detalle del principal.
+// Los marcados a cargo de otro ya vienen en el precio del principal (no suman); los adicionales se suman al total de la obra.
+function anidarObra(lista) {
+  const porId = {}; lista.forEach(x => { porId[x.id] = x; });
+  const esHijo = x => x.dentroDe && x.dentroDe !== x.id && porId[x.dentroDe] && !porId[x.dentroDe].dentroDe;
+  const hijos = {};
+  lista.forEach(x => { if (esHijo(x)) (hijos[x.dentroDe] = hijos[x.dentroDe] || []).push(x); });
+  if (!Object.keys(hijos).length) return lista;
+  const cuenta = y => !(y.grupo && !y.elegida) && y.estado !== 'Rechazado';
+  const tot = y => (+y.cant || 1) * (+y.precio || 0) + (+y.despacho || 0);
+  return lista.filter(x => !esHijo(x)).map(x => {
+    const h = hijos[x.id]; if (!h) return x;
+    const adic = h.filter(y => !y.aCargo && cuenta(y));
+    const base = tot(x), extra = adic.reduce((a, y) => a + tot(y), 0);
+    return Object.assign({}, x, {
+      cant: 1, precio: base + extra, despacho: 0,
+      pagado: (+x.pagado || 0) + adic.reduce((a, y) => a + (+y.pagado || 0), 0),
+      incluye: { base: base, extra: extra, lista: h.filter(cuenta).map(y => ({ item: y.item, cant: y.cant, total: tot(y), espacio: y.espacio, imagen: y.imagen, link: y.link, proveedor: y.proveedor, suma: !y.aCargo })) }
+    });
+  });
+}
 function agruparPaquetes(lista) {
   const out = [], pos = {};
   lista.forEach(it => {
@@ -442,8 +463,8 @@ module.exports = async function handler(req, res) {
         contactos: CONTACTOS,
         seguimiento: eq ? null : await seguimientoDe(p),
         servicio: eq ? null : await servicioDe(p),
-        items: agruparPaquetes(items.map(x => ({
-          paquete: x.paquete || '', paqueteDet: x.paquete_det === '1', cuando: x.cuando || '', aCargo: x.a_cargo || '',
+        items: agruparPaquetes(anidarObra(items.map(x => ({
+          paquete: x.paquete || '', paqueteDet: x.paquete_det === '1', cuando: x.cuando || '', aCargo: x.a_cargo || '', dentroDe: +x.dentro_de || 0,
           id: x.id, cat: x.cat || '', item: x.item || '', proveedor: x.supplier || '', cant: x.qty || 1, precio: x.unit || 0, despacho: +x.ship_cost || 0,
           espacio: x.space || '', specs: x.specs || '', link: x.product_url || '', imagen: x.image_url || '',
           entrega: x.delivery_status || 'Por pedir', estado: x.client_status || '',
@@ -451,7 +472,7 @@ module.exports = async function handler(req, res) {
           pagado: pagadoDe(x, mv.porItem[x.id]), llega: x.est_delivery || '', llego: x.actual_delivery || '', pedido: x.order_date || '',
           instala: x.install_date || '', vence: x.vence || '',
           pagos: [1, 2, 3, 4].filter(n => +x['p' + n + 'amt'] > 0 && x['p' + n + 'date']).map(n => ({ monto: +x['p' + n + 'amt'], fecha: x['p' + n + 'date'] }))
-        }))).map(it => { if (!it.paquete || typeof it.paquete === 'string') { delete it.paquete; delete it.paqueteDet; } return it; }),
+        })))).map(it => { if (!it.paquete || typeof it.paquete === 'string') { delete it.paquete; delete it.paqueteDet; } return it; }),
         plan: await planDe(p, items, mv.abonos).catch(() => []),
         abonos: mv.abonos,
         proveedores: provs,
