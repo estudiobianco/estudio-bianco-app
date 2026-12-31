@@ -227,6 +227,13 @@ details.cm-d summary i{font-style:normal;background:var(--gs);color:var(--ink2);
 .cm-vacio{font-size:11.5px;color:var(--ink3);margin:2px 0 6px;}
 .com-est{margin:8px 0 2px 10px;padding:8px 11px;border-left:3px solid var(--ac);background:var(--card2);border-radius:0 12px 12px 0;}
 .com-est b{display:inline;font-size:12px;color:var(--ac);}
+.com-h{display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.com-tx{margin:3px 0 0 30px;}
+.com-est .com-tx{margin-left:30px;}
+.com-sobre{font-size:11px;color:var(--ink2);margin:0 0 3px;}
+.ava{width:24px;height:24px;border-radius:50%;object-fit:cover;flex-shrink:0;display:inline-flex;align-items:center;justify-content:center;background:var(--gs);color:var(--ink2);font-size:10px;font-weight:600;}
+.ava.est{background:var(--ac);color:#fff;}
+.tc-ac .tc-com{background:var(--card);border:1px solid var(--line);color:var(--ink);border-radius:99px;padding:5px 11px;font:inherit;font-size:12px;cursor:pointer;}
 .com-est .f{margin-left:6px;}
 .com-est div{margin-top:3px;}
 .com-est.nueva{background:var(--cels);border-left-color:#5A9BC7;}
@@ -1136,7 +1143,8 @@ html{overflow-x:clip;}
     var h='<div class="tc-it"><button class="tc-ph" onclick="ebPanel('+it.id+')" title="Ver el detalle">'+(it.imagen?'<img src="'+e(it.imagen)+'" alt="" loading="lazy">':'')+'</button><div class="tc-tx"><b>'+(pq?'📦 ':'')+e(it.item)+'</b><span>'
       +[pq?pq.n+' productos':(+it.cant>1?it.cant+' unidades':''),it.espacio?e(it.espacio):''].filter(Boolean).join(' · ')+'</span>'+(modo==='todo'&&c?'<div class="tc-bd">'+badgeCompra(it)+'</div>':'')+'</div><em>'+(sub(it)>0?m(sub(it)):'Por cotizar')+'</em>';
     if(det.length)h+='<div class="tc-det">'+det.map(function(x){return '<div><span>'+(+x.cant>1?x.cant+' × ':'')+e(cap(x.item))+(x.espacio?' <small>'+e(cap(x.espacio))+'</small>':'')+'</span>'+(urlOk(x.link)?'<a href="'+e(x.link)+'" target="_blank" rel="noopener">Ver ↗</a>':'')+'</div>';}).join('')+'</div>';
-    return h+'<div class="tc-ac">'+(urlOk(it.link)?'<a href="'+e(it.link)+'" target="_blank" rel="noopener">Ver producto ↗</a>':'')+(EQ?'':'<button onclick="ebCompra('+it.id+')">✓ Ya lo compré</button>')+'</div></div>';
+    var nc=nComs(it.id);
+    return h+'<div class="tc-ac"><button class="tc-com" onclick="ebComs('+it.id+')">💬 '+(nc?'Comentarios ('+nc+')':'Comentar')+'</button>'+(urlOk(it.link)?'<a href="'+e(it.link)+'" target="_blank" rel="noopener">Ver producto ↗</a>':'')+(EQ?'':'<button onclick="ebCompra('+it.id+')">✓ Ya lo compré</button>')+'</div></div>';
   }
   window.ebComp=function(x){compModo=x;pintar();};
   function badgeCompra(it){
@@ -1214,9 +1222,13 @@ html{overflow-x:clip;}
     return h;
   }
   // Panel lateral "Revisar en detalle": todo lo del producto, igual que la ficha del estudio
+  function bloqueComs(r){return '<div class="pn-sub" id="pnComs">💬 Comentarios'+(r.length?' ('+r.filter(function(x){return x.autor!=='estudio';}).length+')':'')+'</div>'+(r.length?conversacion(r):'<p class="ob-nota">Todavía no hay comentarios sobre este producto.</p>');}
+  function nComs(id){return (D.respuestas||[]).filter(function(x){return x.itemId===id&&x.autor!=='estudio';}).length;}
+  // Abre el detalle del producto directo en sus comentarios
+  window.ebComs=function(id){ebPanel(id);setTimeout(function(){var c=document.getElementById('pnComs');if(c)c.scrollIntoView({behavior:'smooth',block:'start'});},350);};
   function detalleHTML(it){
     var es_=est(it), cls=es_.split(' ')[0], nota=(it.nota||'').trim();
-    var r=(D.respuestas||[]).filter(function(x){return x.itemId===it.id;}).slice(0,12).reverse();
+    var r=(D.respuestas||[]).filter(function(x){return x.itemId===it.id;}).slice(0,40).reverse();
     var lk=urlOk(it.link), clic=lk||it.imagen;
     var h='<div class="pn-ph'+(clic?' ph-click':'')+'"'+(clic?' onclick="ebFoto('+it.id+')" title="Ver la imagen en grande y sus detalles"':'')+'>'+(it.imagen?'<img src="'+e(it.imagen)+'" alt="">':'<span>Sin imagen</span>')+(clic?'<span class="ph-hint">'+(it.imagen?'🔍 Ampliar':'Ver detalle')+'</span>':'')+'</div>'
       +'<div class="pn-bd"><span class="badge b-'+e(cls)+'">'+(es_==='Aprobado'?'✓ Aprobado':es_==='Rechazado'?'Descartado':es_==='Cambios solicitados'?'Cambios pedidos':'Por revisar')+'</span>'+' '+badgeCompra(it)
@@ -1227,7 +1239,7 @@ html{overflow-x:clip;}
       h+=paqLinea(it).replace(/<button[^]*<\/button>/,'')+paqLista(it);
       if(nota)h+='<div class="nota pn-nota" id="pnNota" style="display:block;"><b>💬 Comentario del estudio</b><br>'+e(nota)+'</div>';
       h+='<button class="cmc" onclick="ebR('+it.id+',\'\')">💬 Comentar</button>';
-      if(r.length)h+='<div class="pn-sub">Comentarios</div>'+conversacion(r);
+      h+=bloqueComs(r);
       marcarVistas(r);
       return h+'</div></div>';
     }
@@ -1239,20 +1251,22 @@ html{overflow-x:clip;}
     else if(it.entrega!=='Entregado')h+='<button class="lcy" onclick="ebCompra('+it.id+')">🛒 Lo compré yo</button>';
     h+=botonesDecision(it,es_);
     h+='<button class="cmc" onclick="ebR('+it.id+',\'comcambio\')">💬 Comentar / Pedir cambios</button>';
-    if(r.length)h+='<div class="pn-sub">Comentarios</div>'+conversacion(r);
+    h+=bloqueComs(r);
     marcarVistas(r);
     return h+'</div></div>';
   }
+  // Foto de perfil (30-12-2026): la foto si existe; si no, las iniciales
+  function ava(n,foto,est){var p=String(n||'').trim().split(/\s+/),i=((p[0]||'?').charAt(0)+(p[1]?p[1].charAt(0):'')).toUpperCase();return foto?'<img class="ava" src="'+e(foto)+'" alt="">':'<span class="ava'+(est?' est':'')+'">'+e(est&&!/\S\s\S/.test(n)&&n==='Estudio Bianco'?'EB':i)+'</span>';}
   // Conversación: cada comentario del cliente con las respuestas del estudio debajo
   function conversacion(r){
     var cli=r.filter(function(c){return c.autor!=='estudio';}), est_=r.filter(function(c){return c.autor==='estudio';});
     var usadas={};
     var h='<div class="coms">'+cli.map(function(c){
       var rs=est_.filter(function(x){return x.respondeA===c.id;}); rs.forEach(function(x){usadas[x.id]=1;});
-      return '<div class="com"><b>'+e(c.nombre)+'</b>'+(c.decision?' · '+e(c.decision==='Rechazado'?'Descartado':c.decision):'')+'<span class="f">'+e(c.fecha)+'</span>'+(c.comentario?'<div>'+e(c.comentario)+'</div>':'')
-        +rs.map(function(x){return '<div class="com-est'+(respVista(x.id)?'':' nueva')+'"><b>Respuesta de Estudio Bianco</b><span class="f">'+e(x.fecha)+'</span><div>'+e(x.comentario)+'</div></div>';}).join('')+'</div>';
+      return '<div class="com">'+(c.sobre?'<div class="com-sobre">Sobre: '+e(cap(c.sobre))+'</div>':'')+'<div class="com-h">'+ava(c.nombre,c.foto)+'<b>'+e(c.nombre)+'</b>'+(c.decision?' · '+e(c.decision==='Rechazado'?'Descartado':c.decision):'')+'<span class="f">'+e(c.fecha)+'</span></div>'+(c.comentario?'<div class="com-tx">'+e(c.comentario)+'</div>':'')
+        +rs.map(function(x){return '<div class="com-est'+(respVista(x.id)?'':' nueva')+'"><div class="com-h">'+ava(x.quien||'Estudio Bianco',x.foto,1)+'<b>'+e(x.quien?x.quien+' · Estudio Bianco':'Estudio Bianco')+'</b><span class="f">'+e(x.fecha)+'</span></div><div class="com-tx">'+e(x.comentario)+'</div></div>';}).join('')+'</div>';
     }).join('')
-      +est_.filter(function(x){return !usadas[x.id];}).map(function(x){return '<div class="com"><div class="com-est'+(respVista(x.id)?'':' nueva')+'" style="margin:0;"><b>Mensaje de Estudio Bianco</b><span class="f">'+e(x.fecha)+'</span><div>'+e(x.comentario)+'</div></div></div>';}).join('')+'</div>';
+      +est_.filter(function(x){return !usadas[x.id];}).map(function(x){return '<div class="com"><div class="com-est'+(respVista(x.id)?'':' nueva')+'" style="margin:0;"><div class="com-h">'+ava(x.quien||'Estudio Bianco',x.foto,1)+'<b>'+e(x.quien?'Mensaje de '+x.quien+' · Estudio Bianco':'Mensaje de Estudio Bianco')+'</b><span class="f">'+e(x.fecha)+'</span></div><div class="com-tx">'+e(x.comentario)+'</div></div></div>';}).join('')+'</div>';
     return h;
   }
   // Respuestas del estudio que el cliente ya vio (en este equipo)

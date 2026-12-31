@@ -3511,6 +3511,7 @@ function openCrmDetail(id){
   crmCurrentId=id;
   // Fill fields
   document.getElementById('cdName').textContent=c.name||'Sin nombre';
+  if(typeof cliFotoPintar==='function')cliFotoPintar(c);
   document.getElementById('cd-name').value=c.name||'';
   document.getElementById('cd-phone').value=c.phone||'';
   document.getElementById('cd-email').value=c.email||'';
@@ -4854,7 +4855,7 @@ function renderGantt(){
 
   // ── CLIENTES (crm_clients): la nube es la referencia; localStorage queda de respaldo ──
   function cliToRow(c){ return { id:String(c.id), name:c.name||'', phone:c.phone||'', email:c.email||'', source:c.source||'', stage:c.stage||'', budget:+c.budget||0, addr:c.addr||'', notes:c.notes||'', rem_action:c.remAction||'', rem_date:c.remDate||'', rem_resp:c.remResp||'', proj_ids:c.projIds||[], interactions:c.interactions||[], created_at:c.createdAt||new Date().toISOString() }; }
-  function cliFromRow(x){ return { id:String(x.id), name:x.name||'', phone:x.phone||'', email:x.email||'', source:x.source||'', stage:x.stage||'Primera consulta', budget:+x.budget||0, addr:x.addr||'', notes:x.notes||'', remAction:x.rem_action||'', remDate:x.rem_date||'', remResp:x.rem_resp||'', projIds:Array.isArray(x.proj_ids)?x.proj_ids:[], interactions:Array.isArray(x.interactions)?x.interactions:[], createdAt:x.created_at||'' }; }
+  function cliFromRow(x){ return { id:String(x.id), name:x.name||'', phone:x.phone||'', email:x.email||'', source:x.source||'', stage:x.stage||'Primera consulta', budget:+x.budget||0, addr:x.addr||'', notes:x.notes||'', remAction:x.rem_action||'', remDate:x.rem_date||'', remResp:x.rem_resp||'', projIds:Array.isArray(x.proj_ids)?x.proj_ids:[], interactions:Array.isArray(x.interactions)?x.interactions:[], createdAt:x.created_at||'', foto:x.foto||'' }; }
   var cliSubidos={}; // firma de lo último subido por cliente, para subir solo los que cambiaron
   window.sbSaveClients=function(list){
     var rows=(list||[]).map(cliToRow).filter(function(r){var f=JSON.stringify(r);if(cliSubidos[r.id]===f)return false;cliSubidos[r.id]=f;return true;});
@@ -6811,6 +6812,15 @@ select.sel-esp{width:100%;cursor:pointer;background:transparent;}
 .ebp-leido{border:1px solid var(--bd2);background:var(--surface);border-radius:6px;cursor:pointer;font-size:11px;padding:3px 9px;color:var(--tx2);flex-shrink:0;}
 .ebp-resp{margin:6px 0 0 12px;padding:6px 10px;border-left:3px solid #4A3B30;background:#F6F2ED;border-radius:0 6px 6px 0;}
 .ebp-resp b{font-size:11.5px;color:#4A3B30;}
+.eb-ava{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:50%;object-fit:cover;background:#E4F3E9;color:#2A5C45;font-size:12px;font-weight:600;vertical-align:middle;flex-shrink:0;border:1px solid #fff;box-shadow:0 0 0 1px var(--bd);}
+.eb-ava.s{width:24px;height:24px;font-size:10px;margin-right:6px;}
+.eb-ava.g{width:64px;height:64px;font-size:20px;}
+#cdFoto{cursor:pointer;position:relative;margin-right:10px;display:inline-flex;}
+#cdFoto:after{content:'📷';position:absolute;right:-4px;bottom:-4px;font-size:13px;background:#fff;border-radius:50%;padding:1px;}
+.ebf{margin:0 0 14px;font-size:13px;text-align:left;}
+.ebf-r{display:flex;align-items:center;gap:10px;padding:6px 0;border-top:1px solid #EEE7DF;}
+.ebf-r span{flex:1;}
+.ebf-r button{width:auto !important;padding:6px 12px !important;margin:0 !important;font-size:12px !important;background:#fff !important;color:#2A5C45 !important;border:1px solid #BFD8C8 !important;}
 .ebp-rbox{margin-top:6px;}
 .ebp-rbox textarea{width:100%;min-height:84px;border:1px solid var(--bd2);border-radius:6px;padding:8px 10px;font-family:inherit;font-size:13.5px;line-height:1.45;resize:vertical;}
 .ebp-racts{display:flex;justify-content:flex-end;align-items:center;gap:6px;margin-top:4px;}
@@ -9521,8 +9531,8 @@ tr.paq-row td:first-child{box-shadow:inset 3px 0 0 #D9D0BC;}
       ls.forEach(function(l){
         var x=exDe(l), dec=x.decision||(x.compra?'Registró su compra':'');
         var rr=respuestasDe(l.id);
-        h+='<div class="ebp-i'+(esLeido(pid,l)?'':' nuevo')+'"><b>'+e(l.responsible||'Cliente')+'</b>'+(dec?' · <span class="pc-d">'+e(dec==='Rechazado'?'Descartado':dec==='Por revisar'?'Deshizo su respuesta':dec)+'</span>':'')+' <span class="pc-f">'+e(cuando(l))+'</span>'+(l.description?'<div>'+e(String(l.description).slice(0,400))+'</div>':'')
-          +rr.map(function(x){return '<div class="ebp-resp"><b>↳ '+e(x.responsible&&x.responsible!=='Estudio Bianco'?x.responsible+' (Estudio Bianco)':'Estudio Bianco')+'</b> <span class="pc-f">'+e(cuando(x))+'</span><div>'+e(String(x.description||''))+'</div></div>';}).join('')
+        h+='<div class="ebp-i'+(esLeido(pid,l)?'':' nuevo')+'">'+(typeof ebAva==='function'?ebAva(l.responsible||'Cliente',x.obra?'':fotoClienteProyecto(pid),'s'):'')+'<b>'+e(l.responsible||'Cliente')+'</b>'+(dec?' · <span class="pc-d">'+e(dec==='Rechazado'?'Descartado':dec==='Por revisar'?'Deshizo su respuesta':dec)+'</span>':'')+' <span class="pc-f">'+e(cuando(l))+'</span>'+(l.description?'<div>'+e(String(l.description).slice(0,400))+'</div>':'')
+          +rr.map(function(x){return '<div class="ebp-resp">'+(typeof ebAva==='function'?ebAva(x.responsible||'Estudio Bianco',fotoEquipo(x.responsible),'s'):'')+'<b>↳ '+e(x.responsible&&x.responsible!=='Estudio Bianco'?x.responsible+' (Estudio Bianco)':'Estudio Bianco')+'</b> <span class="pc-f">'+e(cuando(x))+'</span><div>'+e(String(x.description||''))+'</div></div>';}).join('')
           +(l.description?'<div class="ebp-rbox" id="ebpR'+l.id+'">'+(borr[l.id]!=null?cajaResp(l.id):'<button class="ebp-rbtn" onclick="ebResponderAbrir('+l.id+')">↩ '+(rr.length?'Responder de nuevo':'Responder')+'</button>')+'</div>':'')
           +'</div>';
       });
@@ -12638,6 +12648,95 @@ tr.obra-hijo td:nth-child(2){padding-left:18px !important;}
     return r;};}
   if(typeof window.applyMode==='function'){var _am=window.applyMode;window.applyMode=function(){var r=_am.apply(this,arguments);try{ordenar();}catch(x){}return r;};}
   ordenar(); setTimeout(ordenar,1500); setTimeout(ordenar,4000);
+})();
+</script>
+<script>
+// ══ FOTOS DE PERFIL (30-12-2026, pedido de Ankel): equipo (perfiles.foto) y clientes (crm_clients.foto).
+// Se ven en los comentarios (app y portal). La foto se recorta cuadrada, 320 px, y se sube a perfiles/ del almacenamiento.
+(function(){
+  var SB='https://iucjhzsnlotojvpyjcfo.supabase.co', BK='Imagenes app estudio bianco', FE={};
+  function eS(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+  function ini(n){var p=String(n||'').trim().split(/\s+/);return ((p[0]||'?').charAt(0)+(p[1]?p[1].charAt(0):'')).toUpperCase();}
+  function aviso(t){try{tst(t);}catch(e){}}
+  window.ebAva=function(nombre,foto,cls){
+    return foto?'<img class="eb-ava'+(cls?' '+cls:'')+'" src="'+eS(foto)+'" alt="" title="'+eS(nombre)+'">':'<span class="eb-ava'+(cls?' '+cls:'')+'" title="'+eS(nombre)+'">'+eS(ini(nombre))+'</span>';
+  };
+  window.fotoEquipo=function(n){return FE[String(n||'').trim().toLowerCase()]||'';};
+  window.fotoClienteProyecto=function(pid){try{var c=(crmClients||[]).find(function(x){return (x.projIds||[]).indexOf(pid)>=0&&x.foto;});return c?c.foto:'';}catch(e){return '';}};
+  function cargarEquipo(){
+    return fetch(SB+'/rest/v1/rpc/fotos_equipo',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(function(r){return r.ok?r.json():[];})
+      .then(function(a){FE={};(a||[]).forEach(function(p){if(p.nombre)FE[String(p.nombre).trim().toLowerCase()]=p.foto||'';});}).catch(function(){});
+  }
+  // Fotos de los clientes: se leen aparte (así ninguna copia vieja del navegador las borra)
+  function cargarClientes(){
+    return fetch(SB+'/rest/v1/crm_clients?select=id,foto&foto=neq.',{}).then(function(r){return r.ok?r.json():[];}).then(function(a){
+      try{(a||[]).forEach(function(x){var c=crmClients.find(function(k){return String(k.id)===String(x.id);});if(c)c.foto=x.foto;});}catch(e){}
+    }).catch(function(){});
+  }
+  window.ebFotosCargar=function(){return Promise.all([cargarEquipo(),cargarClientes()]);};
+  setTimeout(function(){if(window.EB_SESION&&EB_SESION())window.ebFotosCargar();},1500);
+  function achicar(file,lado){
+    return new Promise(function(ok,mal){
+      var img=new Image(), u=window.URL.createObjectURL(file);
+      img.onload=function(){var s=Math.min(img.width,img.height),c=document.createElement('canvas');c.width=c.height=lado;var g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,lado,lado);g.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,lado,lado);window.URL.revokeObjectURL(u);c.toBlob(function(b){if(b)ok(b);else mal();},'image/jpeg',0.86);};
+      img.onerror=function(){mal();}; img.src=u;
+    });
+  }
+  window.ebAchicarFoto=achicar;
+  // Elige una foto, la achica y la sube. cb(url pública)
+  window.ebSubirFoto=function(nombre,cb,archivo){
+    var subir=function(f){
+      if(!f)return;
+      if(!/^image\//.test(f.type)){aviso('Elige una imagen (JPG o PNG)');return;}
+      aviso('Subiendo foto…');
+      achicar(f,320).then(function(b){
+        var path='perfiles/'+String(nombre||'foto').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').slice(0,40)+'_'+Date.now()+'.jpg';
+        return fetch(SB+'/storage/v1/object/'+encodeURIComponent(BK)+'/'+path,{method:'POST',headers:{'Content-Type':'image/jpeg'},body:b}).then(function(r){if(!r.ok)throw 0;return SB+'/storage/v1/object/public/'+encodeURIComponent(BK)+'/'+path;});
+      }).then(cb).catch(function(){aviso('No se pudo subir la foto. Intenta de nuevo.');});
+    };
+    if(archivo){subir(archivo);return;}
+    var inp=document.createElement('input'); inp.type='file'; inp.accept='image/*';
+    inp.onchange=function(){subir(inp.files&&inp.files[0]);};
+    inp.click();
+  };
+  // ── Equipo: en "Tu cuenta" ──
+  function pintarFotos(){
+    var d=document.getElementById('ebFotos'), s=window.EB_SESION&&EB_SESION(); if(!d||!s)return;
+    var admin=s.rol==='admin';
+    var fila=function(p){return '<div class="ebf-r">'+ebAva(p.nombre||p.email,p.foto,'')+'<span>'+eS(p.nombre||p.email)+'</span><button onclick="ebFotoEquipo(\''+eS(p.email)+'\',\''+eS(p.nombre||'')+'\')">📷 '+(p.foto?'Cambiar':'Poner')+' foto</button></div>';};
+    var pinta=function(rows){d.innerHTML='<b style="display:block;margin-bottom:6px;">'+(admin?'Fotos del equipo':'Tu foto')+'</b>'+rows.map(fila).join('')+'<small style="color:#8A8077;display:block;margin-top:4px;">Se ve junto a las respuestas, en la app y en el portal del cliente.</small>';};
+    if(admin)fetch(SB+'/rest/v1/perfiles?select=email,nombre,foto&order=rol').then(function(r){return r.ok?r.json():[];}).then(pinta).catch(function(){});
+    else pinta([{email:s.email,nombre:s.nombre,foto:fotoEquipo(s.nombre)}]);
+  }
+  window.ebFotoEquipo=function(email,nombre,archivo){
+    ebSubirFoto('equipo-'+(nombre||email),function(url){
+      fetch(SB+'/rest/v1/rpc/poner_foto_equipo',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({p_email:email,p_foto:url})})
+        .then(function(r){if(!r.ok)throw 0;return cargarEquipo();}).then(function(){pintarFotos();aviso('✓ Foto guardada');}).catch(function(){aviso('No se pudo guardar la foto.');});
+    },archivo);
+  };
+  var cuentaOrig=window.ebCuenta;
+  if(typeof cuentaOrig==='function')window.ebCuenta=function(){
+    cuentaOrig.apply(this,arguments);
+    var box=document.querySelector('#ebCuentaOv .ebl-box'); if(!box||document.getElementById('ebFotos'))return;
+    var d=document.createElement('div'); d.id='ebFotos'; d.className='ebf'; var p=box.querySelector('p'); box.insertBefore(d,p?p.nextSibling:box.firstChild);
+    cargarEquipo().then(pintarFotos);
+  };
+  // ── Clientes: en la ficha del cliente (CRM) ──
+  window.cliFotoPintar=function(c){
+    var h=document.querySelector('#crmDetail .cd-hdr'), n=document.getElementById('cdName'); if(!h||!n||!c)return;
+    var el=document.getElementById('cdFoto');
+    if(!el){el=document.createElement('div');el.id='cdFoto';h.insertBefore(el,n);}
+    el.title=c.foto?'Cambiar la foto del cliente':'Poner una foto del cliente (se ve en sus comentarios)';
+    el.innerHTML=ebAva(c.name,c.foto,'g');
+    el.onclick=function(){window.cliFotoSubir(c);};
+  };
+  window.cliFotoSubir=function(c,archivo){
+    ebSubirFoto('cliente-'+c.id,function(url){
+      fetch(SB+'/rest/v1/crm_clients?id=eq.'+encodeURIComponent(c.id),{method:'PATCH',headers:{'Content-Type':'application/json','Prefer':'return=minimal'},body:JSON.stringify({foto:url})})
+        .then(function(r){if(!r.ok)throw 0;c.foto=url;try{localStorage.setItem('ar6_crm',JSON.stringify(crmClients));}catch(e){}cliFotoPintar(c);aviso('✓ Foto del cliente guardada');})
+        .catch(function(){aviso('No se pudo guardar la foto.');});
+    },archivo);
+  };
 })();
 </script>
 </body>
