@@ -456,7 +456,10 @@ module.exports = async function handler(req, res) {
       const docs = docsRaw.map(d => { let x = {}; try { x = d.extra ? JSON.parse(d.extra) : {}; } catch (e) {} return { d, x }; })
         .filter(o => !o.x.oculto && o.x.url)
         .map(o => ({ id: o.d.id, tipo: o.d.category, titulo: o.d.title || '', nota: o.d.description || '', estado: o.d.status || '', fecha: o.d.date || '', url: o.x.url, pdf: /pdf/i.test(o.x.mime || '') || /\.pdf($|\?)/i.test(o.x.url), espacio: o.x.espacio || '', proveedor: o.x.proveedor || '', version: (o.x.versiones || []).length + 1, anteriores: (o.x.versiones || []).map(v => ({ url: v.url, pdf: /pdf/i.test(v.mime || ''), fecha: v.fecha || '' })) }));
-      const resp = (await sb('logs?select=id,date,title,description,responsible,item_id,extra&project_id=eq.' + encodeURIComponent(p.id) + '&category=eq.cliente&order=id.desc&limit=200')) || [];
+      const resp = (await sb('logs?select=id,date,title,description,responsible,item_id,extra&project_id=eq.' + encodeURIComponent(p.id) + '&category=eq.cliente&order=id.desc&limit=1000')) || [];
+      // Fotos de perfil (30-12-2026): la del cliente (ficha del CRM ligada al proyecto) y las del equipo, por nombre
+      const fotoCli = (((await sb('crm_clients?select=foto&foto=neq.&proj_ids=cs.' + encodeURIComponent('{"' + p.id + '"}') + '&limit=1').catch(() => null)) || [])[0] || {}).foto || '';
+      const fotosEq = {}; (((await sb('perfiles?select=nombre,foto&foto=neq.').catch(() => null)) || [])).forEach(x => { if (x.nombre) fotosEq[String(x.nombre).trim().toLowerCase()] = x.foto; });
       const out = {
         ok: true,
         proyecto: { nombre: p.name || '', cliente: p.client || '', direccion: p.addr || '', inicio: p.start_date || '', facturacion: p.facturacion || '', requisitos: p.requisitos || '', color: p.color || '', portada: p.portada || '' },
@@ -480,13 +483,17 @@ module.exports = async function handler(req, res) {
         respuestas: resp.map(l => {
           let ex = {}; try { ex = l.extra ? JSON.parse(l.extra) : {}; } catch (e) {}
           // autor 'estudio' = respuesta del estudio a un comentario del cliente (respondeA = id del comentario)
-          return { id: l.id, fecha: l.date, itemId: l.item_id || 0, docId: ex.docId || 0, decision: ex.decision || '', comentario: l.description || '', nombre: ex.autor === 'estudio' ? 'Estudio Bianco' : (l.responsible || ''), autor: ex.autor || 'cliente', respondeA: +ex.respondeA || 0, at: ex.at || '' };
+          const quien = ex.autor === 'estudio' ? (l.responsible && l.responsible !== 'Estudio Bianco' ? l.responsible : '') : '';
+          return { id: l.id, fecha: l.date, itemId: l.item_id || 0, docId: ex.docId || 0, decision: ex.decision || '', comentario: l.description || '', nombre: ex.autor === 'estudio' ? 'Estudio Bianco' : (l.responsible || ''), quien: quien, foto: ex.autor === 'estudio' ? (fotosEq[quien.trim().toLowerCase()] || '') : (ex.obra ? '' : fotoCli), autor: ex.autor || 'cliente', respondeA: +ex.respondeA || 0, at: ex.at || '' };
         })
       };
       // Paquetes: los cuadros de pago y los comentarios de sus productos apuntan a la tarjeta del paquete
       const paqDe = {};
       out.items.forEach(it => { if (it.paquete) { it.paquete.ids.forEach(id => { paqDe[id] = it.id; }); delete it.paquete.ids; } });
       out.plan.forEach(b => { b.items = Array.from(new Set((b.items || []).map(id => paqDe[id] || id))); });
+      // Obra con productos dentro: los comentarios de un producto de adentro se ven en la obra, con el nombre del producto
+      const porIdIt = {}; items.forEach(x => { porIdIt[x.id] = x; });
+      out.respuestas.forEach(r => { const x = porIdIt[r.itemId], pa = x && x.dentro_de && porIdIt[x.dentro_de]; if (pa && !pa.dentro_de && +pa.id !== +x.id) { r.sobre = x.item || ''; r.itemId = pa.id; } });
       out.respuestas.forEach(r => { if (paqDe[r.itemId]) r.itemId = paqDe[r.itemId]; });
       if (eq) {
         // Vista equipo: fuera todo lo de plata y datos de facturación
